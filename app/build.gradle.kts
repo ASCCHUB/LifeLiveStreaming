@@ -92,8 +92,9 @@ dependencies {
 
     // Local HTTPS signalling server + per-device TLS certificate
     implementation("org.nanohttpd:nanohttpd:2.3.1")
-    implementation("org.bouncycastle:bcprov-jdk18on:1.79")
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.79")
+    // Same BouncyCastle flavour/version that RootEncoder already ships (avoids duplicate classes)
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.84")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.84")
 
     // QR codes (show on director, scan on Android camera phones)
     implementation("com.google.zxing:core:3.5.3")
