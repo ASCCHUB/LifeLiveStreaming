@@ -1,0 +1,90 @@
+# Life Live Streaming
+
+Multi-camera Facebook Live control room for Android. Up to **3 phones (iPhone or Android)** act as
+wireless cameras over Wi-Fi; the **Android director phone** shows every camera, switches between
+them with one tap and streams the selected camera to Facebook over RTMPS, without ever stopping the
+broadcast.
+
+---
+
+## اردو میں رہنمائی
+
+### APK کیسے بنے گی (مفت، GitHub سے)
+1. github.com پر مفت اکاؤنٹ بنائیں۔
+2. نیا repository بنائیں (نام: `LifeLiveStreaming`، **Private** رکھیں)۔
+3. اس فولڈر کی **تمام فائلیں** (بشمول `.github` فولڈر) اپلوڈ کریں۔
+4. GitHub پر **Actions** ٹیب کھولیں — "Build APK" خود چلنا شروع ہو جائے گا (10–15 منٹ)۔
+5. مکمل ہونے پر **Releases** میں `LifeLiveStreaming-v1.0.x.apk` ملے گی۔ فون پر ڈاؤن لوڈ کر کے انسٹال کریں
+   (اگر فون پوچھے تو "Install unknown apps" کی اجازت دیں)۔
+
+### استعمال کا طریقہ
+1. تمام فون **ایک ہی وائی فائی** سے جوڑیں۔
+2. مین اینڈرائیڈ فون پر ایپ کھولیں ← **Director**۔
+3. ⚙ Settings میں فیس بک کی **Stream Key** ڈالیں اور Save کریں۔
+4. **+ CAMERA** دبائیں — QR کوڈ نظر آئے گا۔
+5. **آئی فون:** عام کیمرہ ایپ سے QR اسکین کریں ← Safari کھلے گا۔
+   "This Connection Is Not Private" آئے تو **Show Details ← visit this website ← Visit Website** دبائیں
+   (یہ آپ کا اپنا ڈائریکٹر فون ہے)۔ کیمرہ کی اجازت دیں اور **Start camera** دبائیں۔
+6. **اینڈرائیڈ کیمرہ فون:** یہی ایپ ← **Camera** ← QR اسکین کریں (یا خودکار لسٹ سے ڈائریکٹر چنیں)۔
+7. ڈائریکٹر پر **GO LIVE** دبائیں۔ اب کیمرہ 1، 2، 3 یا D (ڈائریکٹر کا اپنا کیمرہ) پر ٹیپ کریں —
+   فیس بک پر فوراً وہی کیمرہ نظر آئے گا اور لائیو نہیں رکے گا۔
+
+### اہم مشورے
+- کیمرہ فونز کی اسکرین آن رکھیں اور Safari/ایپ کو بند نہ کریں (آئی فون: Settings ← Display ← Auto-Lock ← Never)۔
+- کیمرہ فونز کو چارجر پر لگا کر رکھیں۔
+- انٹرنیٹ کی اپلوڈ اسپیڈ کم ہو تو 720p استعمال کریں۔
+- آواز ڈائریکٹر فون کے مائیک (یا اس میں لگے USB/وائرڈ مائیک) سے جاتی ہے، کیمرہ بدلنے پر آواز نہیں رکتی۔
+
+---
+
+## How it works
+
+```
+ iPhone / Android camera page ──WebRTC (H.264, local Wi-Fi)──┐
+ iPhone / Android camera page ──WebRTC──────────────────────┤
+ iPhone / Android camera page ──WebRTC──────────────────────┤   Director (Android)
+ Director's own camera (Camera2) ───────────────────────────┤   FrameBus per slot ─► previews
+                                                             └─► ProgramRenderer (GPU, fixed 30 fps clock)
+                                                                      │  one tap = move sink to another bus
+ Director microphone ─► AAC ──────────────────────────────────────┐  ▼
+                                                     H.264 MediaCodec encoder
+                                                                   └─► RtmpClient ─► rtmps://live-api-s.facebook.com
+```
+
+* **Seamless switching** – the encoder and the RTMPS connection never restart. Switching just changes
+  which camera bus feeds the program renderer; the renderer keeps a constant 30 fps clock and holds the
+  last frame if a camera hiccups, so Facebook never sees a gap. Audio is independent of video.
+* **Pairing** – the director runs a small HTTPS server (port 8443) with a per-device certificate
+  (required for camera access in Safari). Cameras join with a 6-digit code (QR code or typed),
+  brute-force protected. Android cameras can also find the director automatically (mDNS).
+* **Reconnection** – camera phones re-negotiate automatically after Wi-Fi drops and keep the same
+  camera number; the RTMPS output retries for as long as needed and adapts bitrate on congestion.
+* **Security** – stream key encrypted with an Android Keystore AES-GCM key; the camera page only
+  accepts the director's own certificate inside the in-app WebView.
+
+## Project layout
+
+| Path | What |
+|---|---|
+| `director/DirectorEngine.kt` | slots, switching, pairing API, broadcast control |
+| `director/WebRtcHub.kt` | receives camera video (WebRTC), director camera |
+| `director/ProgramRenderer.kt` | the program bus: GPU scaling + constant-fps feed to the encoder |
+| `director/Encoders.kt`, `LiveOutput.kt` | H.264 + AAC encoders, RTMPS client, retry, adaptive bitrate |
+| `director/SignalServer.kt`, `CertManager.kt` | HTTPS signalling server + TLS certificate |
+| `assets/web/camera.html` | the camera app (runs in Safari / Chrome / in-app WebView) |
+| `camera/` | Android camera mode (QR scan, Wi-Fi discovery, WebView) |
+| `ui/` | Jetpack Compose control room |
+
+## Build locally
+
+Android Studio (Ladybug or newer) → Open the folder → Build › Build APK(s).  
+Command line: `./gradlew assembleRelease` → `app/build/outputs/apk/release/app-release.apk`.
+
+The release signing key is in `keystore/` (password in `app/build.gradle.kts`). Keep the repository
+private and keep that file: every future update must be signed with the same key.
+
+## Facebook
+
+Uses the stream key from Facebook Live Producer (Page › Live video › Streaming software).
+The default server is `rtmps://live-api-s.facebook.com:443/rtmp/`. Any other RTMP/RTMPS server
+(YouTube, a restream service…) works too by changing the server URL in Settings.

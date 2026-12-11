@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0c11">
+<title>Life Live Streaming · Camera</title>
+<style>
+  :root {
+    --bg: #0a0c11; --panel: #151922; --line: #262c3a; --text: #f2f4f8; --muted: #8a93a6;
+    --red: #e5243b; --green: #21c46b; --amber: #f5a524;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Nastaliq Urdu", sans-serif; overflow: hidden; }
+  .ur { font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Urdu Typesetting", serif; direction: rtl; display: block; color: var(--muted); font-size: 14px; line-height: 2; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+
+  /* ---------- setup screen ---------- */
+  #setup { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; overflow-y: auto; }
+  .card { width: 100%; max-width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 28px 22px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .08em; font-size: 15px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px var(--red); }
+  h1 { font-size: 24px; margin: 18px 0 6px; }
+  p.sub { color: var(--muted); margin: 0 0 18px; font-size: 14px; line-height: 1.5; }
+  label { display: block; font-size: 12px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin: 14px 0 6px; }
+  input { width: 100%; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #0e1118; color: var(--text); font-size: 18px; outline: none; }
+  input:focus { border-color: var(--red); }
+  #code { letter-spacing: .4em; text-align: center; font-weight: 700; font-size: 24px; }
+  .seg { display: flex; gap: 8px; margin-top: 6px; }
+  .seg button { flex: 1; padding: 12px; border-radius: 12px; background: #0e1118; border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
+  .seg button.on { border-color: var(--red); color: var(--text); background: #2a0f15; }
+  .primary { width: 100%; margin-top: 22px; padding: 16px; border-radius: 14px; background: var(--red); font-weight: 800; font-size: 17px; letter-spacing: .03em; }
+  .primary:disabled { opacity: .5; }
+  #error { margin-top: 14px; color: #ff8a98; font-size: 14px; min-height: 1em; line-height: 1.5; }
+
+  /* ---------- camera screen ---------- */
+  #cam { position: absolute; inset: 0; display: none; background: #000; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  video.mirror { transform: scaleX(-1); }
+  #frame { position: absolute; inset: 0; pointer-events: none; border: 0 solid transparent; transition: border-color .15s, border-width .15s; }
+  body.tally-live #frame { border-width: 8px; border-color: var(--red); }
+  body.tally-program #frame { border-width: 6px; border-color: var(--green); }
+
+  .top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: calc(env(safe-area-inset-top) + 12px) 14px 12px; background: linear-gradient(#000c, #0000); }
+  .pill { padding: 7px 12px; border-radius: 999px; font-weight: 800; font-size: 13px; letter-spacing: .06em; background: #000a; border: 1px solid #ffffff22; }
+  #slot { background: #fff; color: #000; }
+  #tally.live { background: var(--red); border-color: var(--red); animation: pulse 1.4s infinite; }
+  #tally.program { background: var(--green); border-color: var(--green); color: #04130b; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px #e5243b44; } }
+  #conn { display: flex; align-items: center; gap: 6px; }
+  #conn i { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); display: inline-block; }
+  #conn.ok i { background: var(--green); }
+  #conn.bad i { background: var(--red); }
+  .spacer { flex: 1; }
+  #stats { font-size: 12px; color: #cfd5e2; font-variant-numeric: tabular-nums; }
+
+  .bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 14px;
+    padding: 14px 14px calc(env(safe-area-inset-bottom) + 16px); background: linear-gradient(#0000, #000c); }
+  .round { width: 58px; height: 58px; border-radius: 50%; background: #ffffff1f; border: 1px solid #ffffff33; display: flex; align-items: center; justify-content: center; }
+  .round svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .round.on { background: #fff; } .round.on svg { stroke: #000; }
+  #stop { background: #e5243b33; border-color: #e5243b88; }
+  #zoomWrap { display: none; align-items: center; gap: 8px; background: #0008; padding: 8px 14px; border-radius: 999px; }
+  #zoomWrap input { width: 130px; padding: 0; accent-color: var(--red); background: transparent; border: 0; }
+  #zoomVal { font-size: 13px; width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+  body.hide-ui .top, body.hide-ui .bottom { opacity: 0; pointer-events: none; }
+  .top, .bottom { transition: opacity .25s; }
+
+  #banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #000c; border: 1px solid var(--line);
+    border-radius: 16px; padding: 18px 22px; text-align: center; max-width: 86%; display: none; }
+  #banner b { display: block; font-size: 17px; margin-bottom: 4px; }
+  #hint { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 96px); transform: translateX(-50%); background: #000b;
+    padding: 8px 14px; border-radius: 999px; font-size: 13px; color: #dfe4ee; white-space: nowrap; display: none; }
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div class="card">
+    <div class="brand"><span class="dot"></span> LIFE LIVE STREAMING</div>
+    <h1>Camera phone</h1>
+    <p class="sub">This phone becomes a wireless camera for the director phone.
+      <span class="ur">یہ فون ڈائریکٹر فون کے لیے وائرلیس کیمرہ بن جائے گا۔</span></p>
+
+    <label for="name">Camera name</label>
+    <input id="name" maxlength="24" placeholder="e.g. Stage, Wide, Close-up" autocomplete="off">
+
+    <div id="codeBox">
+      <label for="code">Pairing code (from the director screen)</label>
+      <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" autocomplete="off">
+    </div>
+
+    <label>Lens</label>
+    <div class="seg" id="lens">
+      <button data-f="environment" class="on">Back camera</button>
+      <button data-f="user">Front camera</button>
+    </div>
+
+    <button class="primary" id="go">Start camera</button>
+    <div id="error"></div>
+    <span class="ur" style="margin-top:10px">کیمرہ کی اجازت مانگی جائے تو "Allow" دبائیں۔</span>
+  </div>
+</div>
+
+<div id="cam">
+  <video id="video" autoplay playsinline muted></video>
+  <div id="frame"></div>
+  <div class="top">
+    <span class="pill" id="slot">CAM –</span>
+    <span class="pill" id="tally">STANDBY</span>
+    <span class="pill" id="conn"><i></i><span id="connText">Connecting</span></span>
+    <span class="spacer"></span>
+    <span id="stats"></span>
+    <span class="pill" id="bat" style="display:none"></span>
+  </div>
+  <div id="banner"><b id="bannerTitle"></b><span id="bannerText"></span></div>
+  <div id="hint"></div>
+  <div class="bottom">
+    <button class="round" id="stop" title="Stop">
+      <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+    </button>
+    <div id="zoomWrap"><span>1×</span><input id="zoom" type="range" step="0.1"><span id="zoomVal">1.0×</span></div>
+    <button class="round" id="torch" title="Light" style="display:none">
+      <svg viewBox="0 0 24 24"><path d="M9 2h6l-1 6h-4z"/><path d="M10 8h4v6l-1 8h-2l-1-8z"/></svg>
+    </button>
+    <button class="round" id="flip" title="Switch camera">
+      <svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v12H4z"/><path d="M9.5 13.5a2.5 2.5 0 0 0 4.6 1.3M14.5 12.5a2.5 2.5 0 0 0-4.6-1.3"/><path d="M14 15.5l.3-1 1 .3M10 10.5l-.3 1-1-.3"/></svg>
+    </button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+    : 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+
+  const clientId = store.get('ll_client') || uid();
+  store.set('ll_client', clientId);
+  const params = new URLSearchParams(location.search);
+
+  const S = {
+    code: params.get('c') || store.get('ll_code') || '',
+    name: store.get('ll_name') || '',
+    facing: store.get('ll_facing') || 'environment',
+    token: null, slot: null, pc: null, stream: null, sender: null,
+    config: { width: 1280, height: 720, fps: 30, maxBitrate: 2500000, portrait: false },
+    configVersion: -1, tally: 'off', running: false,
+    lastBytes: 0, lastTs: 0, kbps: 0, fps: 0, statusFails: 0,
+    reconnecting: false, torch: false, battery: null, wakeLock: null, statusTimer: null
+  };
+
+  // ---------------- setup screen ----------------
+  $('name').value = S.name;
+  $('code').value = S.code;
+  if (params.get('c')) $('codeBox').style.display = 'none';
+  for (const b of $('lens').children) {
+    b.classList.toggle('on', b.dataset.f === S.facing);
+    b.onclick = () => {
+      S.facing = b.dataset.f;
+      for (const x of $('lens').children) x.classList.toggle('on', x === b);
+    };
+  }
+  $('go').onclick = start;
+
+  function showError(msg) { $('error').textContent = msg; }
+
+  const ERRORS = {
+    bad_code: 'Wrong pairing code. Check the 6 digits on the director phone. / کوڈ غلط ہے',
+    full: 'All camera slots are in use on the director phone. / تمام کیمرہ سلاٹ بھرے ہوئے ہیں',
+    locked: 'Too many wrong codes. Wait one minute and try again. / ایک منٹ انتظار کریں',
+    negotiation_failed: 'Video connection failed, retrying… / دوبارہ کوشش ہو رہی ہے',
+  };
+
+  async function api(path, body, timeoutMs) {
+    const ctrl = ('AbortController' in window) ? new AbortController() : null;
+    const t = setTimeout(() => ctrl && ctrl.abort(), timeoutMs || 8000);
+    try {
+      const r = await fetch('/api/' + path, {
+        method: 'POST', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+
+  async function start() {
+    showError('');
+    S.name = $('name').value.trim();
+    S.code = ($('code').value || '').replace(/\D/g, '');
+    if (S.code.length !== 6) { showError('Enter the 6-digit pairing code. / چھ ہندسوں کا کوڈ لکھیں'); return; }
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showError('Camera is blocked on this page. Open the https:// link from the QR code in Safari or Chrome.');
+      return;
+    }
+    store.set('ll_name', S.name); store.set('ll_code', S.code); store.set('ll_facing', S.facing);
+    $('go').disabled = true; $('go').textContent = 'Starting…';
+    try {
+      await openCamera();
+    } catch (e) {
+      $('go').disabled = false; $('go').textContent = 'Start camera';
+      const n = e && e.name;
+      if (n === 'NotAllowedError') showError('Camera permission was denied. Allow camera access (iPhone: Settings › Safari › Camera › Allow) and try again.');
+      else if (n === 'NotReadableError') showError('The camera is busy in another app. Close it and try again.');
+      else showError('Could not open the camera: ' + (e && e.message ? e.message : e));
+      return;
+    }
+    try {
+      const j = await api('join', { code: S.code, clientId, name: S.name, device: deviceName(), slot: Number(store.get('ll_slot') || 0) });
+      if (!j.ok) {
+        stopTracks();
+        $('go').disabled = false; $('go').textContent = 'Start camera';
+        showError(ERRORS[j.error] || ('Pairing failed: ' + j.error));
+        if (j.error === 'bad_code') { $('codeBox').style.display = ''; }
+        return;
+      }
+      acceptJoin(j);
+    } catch (e) {
+      stopTracks();
+      $('go').disabled = false; $('go').textContent = 'Start camera';
+      showError('Cannot reach the director phone. Both phones must be on the same Wi-Fi. / دونوں فون ایک ہی وائی فائی پر ہوں');
+      return;
+    }
+    $('setup').style.display = 'none';
+    $('cam').style.display = 'block';
+    S.running = true;
+    requestWakeLock();
+    setupBattery();
+    showHint(S.config.portrait ? 'Hold the phone upright ▯' : 'Hold the phone sideways ▭', 5000);
+    await connectVideo();
+    statusLoop();
+  }
+
+  function acceptJoin(j) {
+    S.token = j.token; S.slot = j.slot;
+    store.set('ll_slot', String(j.slot));
+    $('slot').textContent = 'CAM ' + j.slot;
+    if (j.config) S.config = j.config;
+    if (typeof j.configVersion === 'number') S.configVersion = j.configVersion;
+  }
+
+  function deviceName() {
+    const ua = navigator.userAgent;
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/iPad/.test(ua)) return 'iPad';
+    const m = ua.match(/Android [\d.]+; ([^;)]+)/);
+    return m ? m[1].trim() : 'Phone';
+  }
+
+  // ---------------- camera ----------------
+  function videoConstraints() {
+    const c = S.config;
+    const long = Math.max(c.width, c.height), short = Math.min(c.width, c.height);
+    return {
+      facingMode: { ideal: S.facing },
+      width: { ideal: long }, height: { ideal: short },
+      frameRate: { ideal: c.fps || 30, max: c.fps || 30 }
+    };
+  }
+
+  async function openCamera() {
+    stopTracks();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: videoConstraints() });
+    S.stream = stream;
+    const v = $('video');
+    v.srcObject = stream;
+    v.classList.toggle('mirror', S.facing === 'user');
+    try { await v.play(); } catch (e) {}
+    const track = stream.getVideoTracks()[0];
+    if ('contentHint' in track) { try { track.contentHint = 'motion'; } catch (e) {} }
+    track.onended = () => { if (S.running) recoverCamera(); };
+    setupCapabilities(track);
+    return track;
+  }
+
+  function stopTracks() {
+    if (S.stream) { S.stream.getTracks().forEach((t) => { t.onended = null; t.stop(); }); }
+    S.stream = null;
+  }
+
+  async function recoverCamera() {
+    try {
+      const track = await openCamera();
+      if (S.sender) await S.sender.replaceTrack(track);
+      else await connectVideo();
+    } catch (e) {
+      setTimeout(() => { if (S.running) recoverCamera(); }, 2000);
+    }
+  }
+
+  async function flip() {
+    S.facing = S.facing === 'user' ? 'environment' : 'user';
+    store.set('ll_facing', S.facing);
+    S.torch = false; $('torch').classList.remove('on');
+    try {
+      const track = await openCamera();
+      if (S.sender) await S.sender.replaceTrack(track);
+      applyBitrate();
+    } catch (e) {
+      showBanner('Camera error', 'Could not switch camera.', 2500);
+    }
+  }
+
+  function setupCapabilities(track) {
+    const caps = (track.getCapabilities && track.getCapabilities()) || {};
+    if (caps.torch) { $('torch').style.display = ''; } else { $('torch').style.display = 'none'; }
+    if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+      const z = $('zoom');
+      z.min = caps.zoom.min; z.max = Math.min(caps.zoom.max, 10); z.step = caps.zoom.step || 0.1;
+      const cur = (track.getSettings && track.getSettings().zoom) || caps.zoom.min;
+      z.value = cur; $('zoomVal').textContent = Number(cur).toFixed(1) + '×';
+      $('zoomWrap').style.display = 'flex';
+    } else {
+      $('zoomWrap').style.display = 'none';
+    }
+  }
+
+  $('zoom').oninput = (e) => {
+    const v = Number(e.target.value);
+    $('zoomVal').textContent = v.toFixed(1) + '×';
+    const t = S.stream && S.stream.getVideoTracks()[0];
+    if (t) t.applyConstraints({ advanced: [{ zoom: v }] }).catch(() => {});
+  };
+
+  async function setTorch(on) {
+    const t = S.stream && S.stream.getVideoTracks()[0];
+    if (!t) return;
+    try {
+      await t.applyConstraints({ advanced: [{ torch: on }] });
+      S.torch = on; $('torch').classList.toggle('on', on);
+    } catch (e) {}
+  }
+
+  $('torch').onclick = () => setTorch(!S.torch);
+  $('flip').onclick = flip;
+  $('stop').onclick = async () => {
+    if (!confirm('Stop this camera? / کیمرہ بند کریں؟')) return;
+    await leave();
+    location.reload();
+  };
+  $('video').onclick = () => document.body.classList.toggle('hide-ui');
+
+  // ---------------- WebRTC ----------------
+  function preferH264(transceiver) {
+    try {
+      if (!transceiver.setCodecPreferences || !window.RTCRtpSender || !RTCRtpSender.getCapabilities) return;
+      const codecs = RTCRtpSender.getCapabilities('video').codecs;
+      const h264 = codecs.filter((c) => /h264/i.test(c.mimeType));
+      const rest = codecs.filter((c) => !/h264/i.test(c.mimeType));
+      if (h264.length) transceiver.setCodecPreferences(h264.concat(rest));
+    } catch (e) {}
+  }
+
+  function waitIce(pc, ms) {
+    return new Promise((resolve) => {
+      if (pc.iceGatheringState === 'complete') return resolve();
+      const done = () => { pc.removeEventListener('icegatheringstatechange', check); resolve(); };
+      const check = () => { if (pc.iceGatheringState === 'complete') done(); };
+      pc.addEventListener('icegatheringstatechange', check);
+      setTimeout(done, ms);
+    });
+  }
+
+  function closePc() {
+    if (S.pc) {
+      S.pc.onconnectionstatechange = null;
+      try { S.pc.close(); } catch (e) {}
+    }
+    S.pc = null; S.sender = null;
+  }
+
+  async function connectVideo() {
+    if (S.reconnecting) return;
+    S.reconnecting = true;
+    setConn('wait', 'Connecting');
+    let attempt = 0;
+    while (S.running) {
+      try {
+        if (!S.stream || S.stream.getVideoTracks()[0].readyState === 'ended') await openCamera();
+        closePc();
+        const pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
+        S.pc = pc;
+        const track = S.stream.getVideoTracks()[0];
+        const tr = pc.addTransceiver(track, { direction: 'sendonly', streams: [S.stream] });
+        S.sender = tr.sender;
+        preferH264(tr);
+        pc.onconnectionstatechange = () => onPcState(pc);
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await waitIce(pc, 2500);
+        let res = await api('offer', { token: S.token, sdp: pc.localDescription.sdp }, 15000);
+        if (!res.ok && res.error === 'rejoin') {
+          const j = await api('join', { code: S.code, clientId, name: S.name, device: deviceName(), slot: S.slot || 0 });
+          if (!j.ok) throw new Error(j.error);
+          acceptJoin(j);
+          res = await api('offer', { token: S.token, sdp: pc.localDescription.sdp }, 15000);
+        }
+        if (!res.ok) throw new Error(res.error || 'offer');
+        await pc.setRemoteDescription({ type: 'answer', sdp: res.sdp });
+        applyBitrate();
+        break;
+      } catch (e) {
+        attempt++;
+        const msg = e && e.message;
+        if (msg === 'bad_code' || msg === 'full') {
+          showBanner('Disconnected', ERRORS[msg], 0);
+          S.running = false;
+          break;
+        }
+        setConn('bad', 'Retrying');
+        await sleep(Math.min(1000 * attempt, 5000));
+      }
+    }
+    S.reconnecting = false;
+  }
+
+  function onPcState(pc) {
+    if (pc !== S.pc) return;
+    const st = pc.connectionState;
+    if (st === 'connected') { setConn('ok', 'Connected'); hideBanner(); }
+    else if (st === 'connecting' || st === 'new') { setConn('wait', 'Connecting'); }
+    else if (st === 'failed' || st === 'closed') { setConn('bad', 'Reconnecting'); connectVideo(); }
+    else if (st === 'disconnected') {
+      setConn('bad', 'Weak Wi-Fi');
+      setTimeout(() => { if (S.pc === pc && pc.connectionState !== 'connected') connectVideo(); }, 4000);
+    }
+  }
+
+  async function applyBitrate() {
+    const sender = S.sender;
+    if (!sender || !sender.getParameters) return;
+    try {
+      const p = sender.getParameters();
+      if (!p.encodings || !p.encodings.length) return;
+      p.encodings[0].maxBitrate = S.config.maxBitrate || 2500000;
+      p.encodings[0].maxFramerate = S.config.fps || 30;
+      p.degradationPreference = 'maintain-framerate';
+      await sender.setParameters(p);
+    } catch (e) {}
+  }
+
+  async function applyConfig(cfg) {
+    S.config = cfg;
+    const t = S.stream && S.stream.getVideoTracks()[0];
+    if (t) {
+      try { await t.applyConstraints(videoConstraints()); } catch (e) {}
+    }
+    applyBitrate();
+    showHint(cfg.portrait ? 'Director wants: hold the phone upright ▯' : 'Director wants: hold the phone sideways ▭', 5000);
+  }
+
+  // ---------------- heartbeat / tally ----------------
+  async function collectStats() {
+    if (!S.pc) return;
+    try {
+      const report = await S.pc.getStats();
+      report.forEach((r) => {
+        if (r.type === 'outbound-rtp' && (r.kind === 'video' || r.mediaType === 'video')) {
+          if (S.lastTs && r.timestamp > S.lastTs) {
+            S.kbps = Math.max(0, Math.round((r.bytesSent - S.lastBytes) * 8 / (r.timestamp - S.lastTs)));
+          }
+          S.lastBytes = r.bytesSent; S.lastTs = r.timestamp;
+          if (typeof r.framesPerSecond === 'number') S.fps = Math.round(r.framesPerSecond);
+          if (r.frameWidth) { S.w = r.frameWidth; S.h = r.frameHeight; }
+        }
+      });
+    } catch (e) {}
+  }
+
+  async function statusLoop() {
+    if (!S.running) return;
+    await collectStats();
+    try {
+      const r = await api('status', {
+        token: S.token,
+        battery: S.battery ? Math.round(S.battery.level * 100) : null,
+        charging: S.battery ? !!S.battery.charging : false,
+        kbps: S.kbps, fps: S.fps, width: S.w || 0, height: S.h || 0,
+        facing: S.facing === 'user' ? 'front' : 'back', torch: S.torch
+      }, 5000);
+      S.statusFails = 0;
+      if (!r.ok) {
+        if (r.error === 'rejoin') { closePc(); connectVideo(); }
+      } else {
+        setTally(r.tally);
+        if (typeof r.configVersion === 'number' && r.configVersion !== S.configVersion) {
+          S.configVersion = r.configVersion;
+          applyConfig(r.config);
+        }
+        (r.commands || []).forEach(handleCommand);
+      }
+    } catch (e) {
+      S.statusFails++;
+      if (S.statusFails >= 3) setConn('bad', 'No director');
+      if (S.statusFails === 6) { closePc(); connectVideo(); }
+    }
+    updateStatsUi();
+    S.statusTimer = setTimeout(statusLoop, 1000);
+  }
+
+  function handleCommand(c) {
+    if (!c || !c.action) return;
+    if (c.action === 'flip') flip();
+    else if (c.action === 'torch') setTorch(!S.torch);
+    else if (c.action === 'kicked') {
+      S.running = false; closePc(); stopTracks();
+      showBanner('Disconnected', 'The director removed this camera. / ڈائریکٹر نے یہ کیمرہ ہٹا دیا', 0);
+    }
+  }
+
+  function setTally(t) {
+    if (t === S.tally) return;
+    S.tally = t;
+    document.body.classList.toggle('tally-live', t === 'live');
+    document.body.classList.toggle('tally-program', t === 'program');
+    const el = $('tally');
+    el.className = 'pill' + (t === 'live' ? ' live' : t === 'program' ? ' program' : '');
+    el.textContent = t === 'live' ? '● ON AIR' : t === 'program' ? 'SELECTED' : 'STANDBY';
+    if (t === 'live' && navigator.vibrate) navigator.vibrate(120);
+  }
+
+  function setConn(kind, text) {
+    const el = $('conn');
+    el.className = 'pill' + (kind === 'ok' ? ' ok' : kind === 'bad' ? ' bad' : '');
+    $('connText').textContent = text;
+  }
+
+  function updateStatsUi() {
+    const parts = [];
+    if (S.w) parts.push(Math.max(S.w, S.h) >= 1900 ? '1080p' : Math.max(S.w, S.h) >= 1200 ? '720p' : (S.h + 'p'));
+    if (S.fps) parts.push(S.fps + 'fps');
+    if (S.kbps) parts.push((S.kbps / 1000).toFixed(1) + ' Mbps');
+    $('stats').textContent = parts.join(' · ');
+    if (S.battery) {
+      const b = $('bat');
+      b.style.display = '';
+      b.textContent = (S.battery.charging ? '⚡' : '🔋') + Math.round(S.battery.level * 100) + '%';
+    }
+  }
+
+  async function leave() {
+    S.running = false;
+    clearTimeout(S.statusTimer);
+    try { await api('leave', { token: S.token }, 3000); } catch (e) {}
+    closePc(); stopTracks();
+  }
+
+  // ---------------- misc ----------------
+  function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+  let bannerTimer = null;
+  function showBanner(title, text, ms) {
+    $('bannerTitle').textContent = title; $('bannerText').textContent = text || '';
+    $('banner').style.display = 'block';
+    clearTimeout(bannerTimer);
+    if (ms) bannerTimer = setTimeout(hideBanner, ms);
+  }
+  function hideBanner() { $('banner').style.display = 'none'; }
+
+  let hintTimer = null;
+  function showHint(text, ms) {
+    const h = $('hint'); h.textContent = text; h.style.display = 'block';
+    clearTimeout(hintTimer); hintTimer = setTimeout(() => { h.style.display = 'none'; }, ms || 4000);
+  }
+
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator) {
+        S.wakeLock = await navigator.wakeLock.request('screen');
+      }
+    } catch (e) {}
+  }
+
+  async function setupBattery() {
+    try {
+      if (navigator.getBattery) S.battery = await navigator.getBattery();
+    } catch (e) {}
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.running) {
+      requestWakeLock();
+      const t = S.stream && S.stream.getVideoTracks()[0];
+      if (!t || t.readyState === 'ended') recoverCamera();
+      if (!S.pc || S.pc.connectionState === 'failed' || S.pc.connectionState === 'closed') connectVideo();
+    } else if (document.visibilityState === 'hidden' && S.running) {
+      showBanner('Camera paused', 'Keep this page open with the screen on. / یہ صفحہ کھلا رکھیں اور اسکرین آن رکھیں', 0);
+    }
+  });
+
+  // Coming back to the page after it was paused: clear the banner once video flows again.
+  setInterval(() => {
+    if (S.running && S.pc && S.pc.connectionState === 'connected' && document.visibilityState === 'visible') hideBanner();
+  }, 2000);
+
+  // Auto-start when the QR link already carries the code and the name was set before.
+  if (params.get('c') && S.name && params.get('auto') === '1') start();
+})();
+</script>
+</body>
+</html>
