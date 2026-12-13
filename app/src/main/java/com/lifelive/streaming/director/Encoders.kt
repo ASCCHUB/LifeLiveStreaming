@@ -44,9 +44,9 @@ class VideoEncoder(
         codec = MediaCodec.createEncoderByType(mime)
         // Try CBR + High profile first (best for live platforms), then fall back to safe defaults.
         val attempts = listOf(
-            buildFormat(cbr = true, high = true),
-            buildFormat(cbr = true, high = false),
-            buildFormat(cbr = false, high = false),
+            buildFormat(cbr = true, high = true, realtime = true),
+            buildFormat(cbr = true, high = false, realtime = true),
+            buildFormat(cbr = false, high = false, realtime = false),
         )
         var configured = false
         for (format in attempts) {
@@ -66,7 +66,7 @@ class VideoEncoder(
         drainThread = Thread({ drainLoop() }, "VideoEncoderDrain").apply { start() }
     }
 
-    private fun buildFormat(cbr: Boolean, high: Boolean): MediaFormat =
+    private fun buildFormat(cbr: Boolean, high: Boolean, realtime: Boolean): MediaFormat =
         MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
@@ -77,7 +77,17 @@ class VideoEncoder(
             }
             if (high) {
                 setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
-                setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41)
+                // 1080p60 needs level 4.2; everything else fits in 4.1.
+                val level = if (fps > 30 && width * height > 1280 * 720) {
+                    MediaCodecInfo.CodecProfileLevel.AVCLevel42
+                } else {
+                    MediaCodecInfo.CodecProfileLevel.AVCLevel41
+                }
+                setInteger(MediaFormat.KEY_LEVEL, level)
+            }
+            if (realtime) {
+                // Ask the hardware encoder to treat this as real-time work (lower latency, no frame queueing).
+                setInteger(MediaFormat.KEY_PRIORITY, 0)
             }
         }
 

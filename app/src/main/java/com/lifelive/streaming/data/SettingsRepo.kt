@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.lifelive.streaming.director.AudioMode
+import com.lifelive.streaming.director.FrameRate
 import com.lifelive.streaming.director.Quality
 import com.lifelive.streaming.director.StudioSettings
 import java.security.KeyStore
@@ -25,6 +26,7 @@ class SettingsRepo(context: Context) {
         rtmpUrl = prefs.getString("rtmpUrl", null) ?: StudioSettings.FACEBOOK_RTMPS,
         streamKey = prefs.getString("streamKeyEnc", null)?.let { SecureBox.decrypt(it) } ?: "",
         quality = enumOr(prefs.getString("quality", null), Quality.HD720),
+        frameRate = enumOr(prefs.getString("frameRate", null), FrameRate.FPS30),
         portrait = prefs.getBoolean("portrait", false),
         fill = prefs.getBoolean("fill", true),
         audioMode = enumOr(prefs.getString("audioMode", null), AudioMode.CAMCORDER),
@@ -36,6 +38,7 @@ class SettingsRepo(context: Context) {
             .putString("rtmpUrl", s.rtmpUrl)
             .putString("streamKeyEnc", if (s.streamKey.isBlank()) null else SecureBox.encrypt(s.streamKey))
             .putString("quality", s.quality.name)
+            .putString("frameRate", s.frameRate.name)
             .putBoolean("portrait", s.portrait)
             .putBoolean("fill", s.fill)
             .putString("audioMode", s.audioMode.name)

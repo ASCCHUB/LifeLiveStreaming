@@ -250,12 +250,13 @@ class DirectorEngine(context: Context) {
     fun setLocalCamera(enabled: Boolean) {
         scope.launch(Dispatchers.IO) {
             if (enabled) {
-                val q = _settings.value.quality
-                val ok = hub.startLocalCamera(_localFront.value, q.width, q.height, 30)
+                val s = _settings.value
+                val ok = hub.startLocalCamera(_localFront.value, s.quality.width, s.quality.height, s.fps)
                 if (ok) {
                     updateSlot(0) {
                         it.copy(status = SlotStatus.CONNECTED, name = "This phone", device = Build.MODEL,
-                            facing = if (_localFront.value) "front" else "back", fps = 30)
+                            facing = if (_localFront.value) "front" else "back", fps = s.fps,
+                            width = s.quality.width, height = s.quality.height)
                     }
                 } else {
                     _events.tryEmit("This phone's camera could not be opened.")
@@ -315,8 +316,13 @@ class DirectorEngine(context: Context) {
         _settings.value = new
         repo.save(new)
         program.fill = new.fill
-        if (old.quality != new.quality || old.portrait != new.portrait) {
+        if (old.quality != new.quality || old.frameRate != new.frameRate || old.portrait != new.portrait) {
+            // Camera phones pick the new config up with their next heartbeat (within ~1 s).
             configVersion.incrementAndGet()
+        }
+        if ((old.quality != new.quality || old.frameRate != new.frameRate) && hub.isLocalCameraOn) {
+            // The director's own camera was opened at the old size: reopen it at the new one.
+            setLocalCamera(true)
         }
     }
 
@@ -384,8 +390,8 @@ class DirectorEngine(context: Context) {
             url = s.fullUrl(),
             width = s.outputWidth,
             height = s.outputHeight,
-            fps = 30,
-            videoBitrate = s.quality.videoBitrate,
+            fps = s.fps,
+            videoBitrate = s.videoBitrate,
             audioSource = s.audioMode.source,
             noiseSuppression = s.noiseSuppression,
         )
@@ -523,7 +529,7 @@ class DirectorEngine(context: Context) {
         if (sdp.isBlank()) return err("no_sdp")
         s.lastSeen = SystemClock.elapsedRealtime()
         updateSlot(s.slot) { it.copy(status = SlotStatus.CONNECTING) }
-        val answer = hub.handleOffer(s.slot, sdp) ?: return err("negotiation_failed")
+        val answer = hub.handleOffer(s.slot, sdp, _settings.value.cameraBitrate) ?: return err("negotiation_failed")
         return ok().put("sdp", answer)
     }
 
@@ -575,8 +581,8 @@ class DirectorEngine(context: Context) {
         return JSONObject()
             .put("width", s.quality.width)
             .put("height", s.quality.height)
-            .put("fps", 30)
-            .put("maxBitrate", s.quality.cameraBitrate)
+            .put("fps", s.fps)
+            .put("maxBitrate", s.cameraBitrate)
             .put("portrait", s.portrait)
     }
 

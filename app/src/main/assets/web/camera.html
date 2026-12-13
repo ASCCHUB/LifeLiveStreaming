@@ -152,7 +152,7 @@
     name: store.get('ll_name') || '',
     facing: store.get('ll_facing') || 'environment',
     token: null, slot: null, pc: null, stream: null, sender: null,
-    config: { width: 1280, height: 720, fps: 30, maxBitrate: 2500000, portrait: false },
+    config: { width: 1280, height: 720, fps: 30, maxBitrate: 3000000, portrait: false },
     configVersion: -1, tally: 'off', running: false,
     lastBytes: 0, lastTs: 0, kbps: 0, fps: 0, statusFails: 0,
     reconnecting: false, torch: false, battery: null, wakeLock: null, statusTimer: null
@@ -277,7 +277,6 @@
     v.classList.toggle('mirror', S.facing === 'user');
     try { await v.play(); } catch (e) {}
     const track = stream.getVideoTracks()[0];
-    if ('contentHint' in track) { try { track.contentHint = 'motion'; } catch (e) {} }
     track.onended = () => { if (S.running) recoverCamera(); };
     setupCapabilities(track);
     return track;
@@ -442,20 +441,30 @@
     try {
       const p = sender.getParameters();
       if (!p.encodings || !p.encodings.length) return;
-      p.encodings[0].maxBitrate = S.config.maxBitrate || 2500000;
+      p.encodings[0].maxBitrate = S.config.maxBitrate || 3000000;
       p.encodings[0].maxFramerate = S.config.fps || 30;
-      p.degradationPreference = 'maintain-framerate';
+      // Never send a smaller picture than the camera captures (unless the link is really weak).
+      p.encodings[0].scaleResolutionDownBy = 1;
+      // 'balanced' keeps the resolution up instead of shrinking the picture to protect frame rate.
+      p.degradationPreference = 'balanced';
       await sender.setParameters(p);
     } catch (e) {}
   }
 
   async function applyConfig(cfg) {
+    const old = S.config || {};
     S.config = cfg;
     const t = S.stream && S.stream.getVideoTracks()[0];
     if (t) {
       try { await t.applyConstraints(videoConstraints()); } catch (e) {}
     }
-    applyBitrate();
+    if (old.maxBitrate !== cfg.maxBitrate && S.pc) {
+      // The bitrate limits are agreed when the video link is set up, so set it up again.
+      closePc();
+      connectVideo();
+    } else {
+      applyBitrate();
+    }
     showHint(cfg.portrait ? 'Director wants: hold the phone upright ▯' : 'Director wants: hold the phone sideways ▭', 5000);
   }
 
@@ -537,7 +546,7 @@
 
   function updateStatsUi() {
     const parts = [];
-    if (S.w) parts.push(Math.max(S.w, S.h) >= 1900 ? '1080p' : Math.max(S.w, S.h) >= 1200 ? '720p' : (S.h + 'p'));
+    if (S.w) parts.push(Math.max(S.w, S.h) >= 1900 ? '1080p' : Math.max(S.w, S.h) >= 1200 ? '720p' : (Math.min(S.w, S.h) + 'p'));
     if (S.fps) parts.push(S.fps + 'fps');
     if (S.kbps) parts.push((S.kbps / 1000).toFixed(1) + ' Mbps');
     $('stats').textContent = parts.join(' · ');

@@ -52,13 +52,20 @@ import org.webrtc.EglBase
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 
-/** Live video preview of one bus (camera or program). */
+/**
+ * Live video preview of one bus (camera or program).
+ *
+ * [maxFps] limits how often the preview redraws. The small camera tiles don't need full
+ * frame rate, and redrawing four of them at 30-60 fps on top of decoding, the program
+ * monitor and the live encoder is what made the director phone slow and hot.
+ */
 @Composable
 fun VideoView(
     bus: FrameBus,
     eglContext: EglBase.Context,
     modifier: Modifier = Modifier,
     fill: Boolean = false,
+    maxFps: Float = Float.POSITIVE_INFINITY,
 ) {
     var renderer by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
     AndroidView(
@@ -67,6 +74,7 @@ fun VideoView(
             SurfaceViewRenderer(ctx).apply {
                 init(eglContext, null)
                 setEnableHardwareScaler(true)
+                if (maxFps.isFinite()) setFpsReduction(maxFps)
                 setScalingType(
                     if (fill) RendererCommon.ScalingType.SCALE_ASPECT_FILL
                     else RendererCommon.ScalingType.SCALE_ASPECT_FIT

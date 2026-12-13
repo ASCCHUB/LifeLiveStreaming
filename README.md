@@ -32,7 +32,7 @@ broadcast.
 ### اہم مشورے
 - کیمرہ فونز کی اسکرین آن رکھیں اور Safari/ایپ کو بند نہ کریں (آئی فون: Settings ← Display ← Auto-Lock ← Never)۔
 - کیمرہ فونز کو چارجر پر لگا کر رکھیں۔
-- انٹرنیٹ کی اپلوڈ اسپیڈ کم ہو تو 720p استعمال کریں۔
+- انٹرنیٹ کی اپلوڈ اسپیڈ کم ہو تو 720p یا 480p استعمال کریں۔ اگر ویڈیو میں روشنی جھلملائے تو Settings میں 25 fps چنیں۔
 - آواز ڈائریکٹر فون کے مائیک (یا اس میں لگے USB/وائرڈ مائیک) سے جاتی ہے، کیمرہ بدلنے پر آواز نہیں رکتی۔
 
 ---
@@ -57,6 +57,8 @@ broadcast.
 * **Pairing** – the director runs a small HTTPS server (port 8443) with a per-device certificate
   (required for camera access in Safari). Cameras join with a 6-digit code (QR code or typed),
   brute-force protected. Android cameras can also find the director automatically (mDNS).
+* **Quality** – Settings › Output offers 480p, 720p and 1080p at 25, 30 or 60 fps. The camera phones
+  follow the director's choice automatically. The screen shows the upload speed each choice needs.
 * **Reconnection** – camera phones re-negotiate automatically after Wi-Fi drops and keep the same
   camera number; the RTMPS output retries for as long as needed and adapts bitrate on congestion.
 * **Security** – stream key encrypted with an Android Keystore AES-GCM key; the camera page only

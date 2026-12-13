@@ -3,6 +3,8 @@ name: Build APK
 on:
   push:
     branches: [ main, master ]
+  # Pull requests get a test APK (as a downloadable artifact) but no public release.
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -48,6 +50,7 @@ jobs:
           path: out/*.apk
 
       - name: Publish APK as a GitHub Release (easy phone download)
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
