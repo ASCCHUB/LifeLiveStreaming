@@ -173,6 +173,15 @@ class AudioEncoder(
     @Volatile
     var muted = false
 
+    /**
+     * Sound delay in milliseconds. Camera video comes over Wi-Fi and reaches the stream a little
+     * after the sound from this phone's microphone, so the sound is held back by this much to line
+     * the two up. Can be changed while live.
+     */
+    @Volatile
+    var delayMs: Int = 0
+        set(value) { field = value.coerceIn(0, MAX_DELAY_MS) }
+
     /** Live input level 0..1 for the on-screen meter. */
     @Volatile
     var level = 0f
@@ -213,12 +222,22 @@ class AudioEncoder(
         try { record?.setPreferredDevice(device) } catch (_: Throwable) {}
     }
 
+    /** One captured block of stereo PCM waiting out the sound delay. */
+    private class PcmFrame(val data: ByteArray) {
+        var samples = 0
+        var captureUs = 0L
+    }
+
     private fun loop(rec: AudioRecord, enc: MediaCodec) {
         val mono = ByteArray(FRAME_BYTES_MONO)
-        val stereo = ByteArray(FRAME_BYTES_MONO * 2)
         val info = MediaCodec.BufferInfo()
-        var samplesQueued = 0L
+        val silence = ByteArray(FRAME_BYTES_MONO * 2)
+        val pending = ArrayDeque<PcmFrame>()   // captured, still inside the delay window
+        val pool = ArrayDeque<PcmFrame>()      // reused buffers, so nothing is allocated per frame
+        var pendingSamples = 0L
+        var samplesIn = 0L
         var startUs = -1L
+        var nextPtsUs = -1L                    // where the next encoded frame should start
         while (running) {
             val read = rec.read(mono, 0, mono.size)
             if (read <= 0) {
@@ -227,6 +246,8 @@ class AudioEncoder(
             }
             if (startUs < 0) startUs = System.nanoTime() / 1000 - baseTimeUs
             val samples = read / 2
+            val frame = pool.removeFirstOrNull() ?: PcmFrame(ByteArray(FRAME_BYTES_MONO * 2))
+            val stereo = frame.data
             // Level meter + mute + mono -> stereo duplication.
             var peak = 0
             for (i in 0 until samples) {
@@ -244,23 +265,62 @@ class AudioEncoder(
                 }
             }
             level = if (muted) 0f else (peak / 32768f).coerceIn(0f, 1f)
-            val ptsUs = startUs + samplesQueued * 1_000_000L / SAMPLE_RATE
-            samplesQueued += samples
+            frame.samples = samples
+            frame.captureUs = startUs + samplesIn * 1_000_000L / SAMPLE_RATE
+            samplesIn += samples
+            pending.addLast(frame)
+            pendingSamples += samples
+
+            // Release every frame that has waited out the delay. Its timestamp is moved later by
+            // the delay, so the stream plays it in step with the (later) camera video.
+            val delay = delayMs
+            val delayUs = delay * 1000L
+            val delaySamples = delay.toLong() * SAMPLE_RATE / 1000
             try {
-                val inIndex = enc.dequeueInputBuffer(10_000)
-                if (inIndex >= 0) {
-                    val inBuf = enc.getInputBuffer(inIndex)
-                    if (inBuf != null) {
-                        inBuf.clear()
-                        val len = minOf(samples * 4, inBuf.remaining())
-                        inBuf.put(stereo, 0, len)
-                        enc.queueInputBuffer(inIndex, 0, len, ptsUs, 0)
+                while (pending.isNotEmpty() && pendingSamples - pending.first().samples >= delaySamples) {
+                    val head = pending.removeFirst()
+                    pendingSamples -= head.samples
+                    val durUs = head.samples * 1_000_000L / SAMPLE_RATE
+                    val ptsUs = head.captureUs + delayUs
+                    if (nextPtsUs >= 0 && ptsUs + durUs / 2 < nextPtsUs) {
+                        // The delay was shortened: skip a little sound to catch up.
+                        pool.addLast(head)
+                        continue
                     }
+                    if (nextPtsUs >= 0) {
+                        // The delay was lengthened: fill the gap with silence so the sound has no holes.
+                        while (running && ptsUs - nextPtsUs >= FRAME_US) {
+                            feed(enc, info, silence, silence.size, nextPtsUs)
+                            nextPtsUs += FRAME_US
+                        }
+                    }
+                    val outPts = if (nextPtsUs >= 0) maxOf(ptsUs, nextPtsUs) else ptsUs
+                    feed(enc, info, head.data, head.samples * 4, outPts)
+                    nextPtsUs = outPts + durUs
+                    pool.addLast(head)
                 }
                 drain(enc, info)
             } catch (t: Throwable) {
                 if (running) Log.e(TAG, "audio encode error", t)
             }
+        }
+    }
+
+    /** Queues one block of PCM, waiting briefly for a free encoder buffer if needed. */
+    private fun feed(enc: MediaCodec, info: MediaCodec.BufferInfo, data: ByteArray, length: Int, ptsUs: Long) {
+        repeat(20) {
+            if (!running) return
+            val inIndex = enc.dequeueInputBuffer(10_000)
+            if (inIndex >= 0) {
+                val inBuf = enc.getInputBuffer(inIndex) ?: return
+                inBuf.clear()
+                val len = minOf(length, inBuf.remaining())
+                inBuf.put(data, 0, len)
+                enc.queueInputBuffer(inIndex, 0, len, ptsUs, 0)
+                drain(enc, info)
+                return
+            }
+            drain(enc, info)
         }
     }
 
@@ -297,6 +357,9 @@ class AudioEncoder(
     companion object {
         private const val TAG = "AudioEncoder"
         const val SAMPLE_RATE = 48_000
-        private const val FRAME_BYTES_MONO = 1024 * 2 // 1024 samples, 16-bit
+        private const val FRAME_SAMPLES = 1024
+        private const val FRAME_BYTES_MONO = FRAME_SAMPLES * 2 // 1024 samples, 16-bit
+        private const val FRAME_US = FRAME_SAMPLES * 1_000_000L / SAMPLE_RATE
+        const val MAX_DELAY_MS = 1000
     }
 }

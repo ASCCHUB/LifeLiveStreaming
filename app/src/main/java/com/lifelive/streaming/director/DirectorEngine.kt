@@ -316,6 +316,7 @@ class DirectorEngine(context: Context) {
         _settings.value = new
         repo.save(new)
         program.fill = new.fill
+        if (old.audioDelayMs != new.audioDelayMs) output?.setAudioDelay(new.audioDelayMs)
         if (old.quality != new.quality || old.frameRate != new.frameRate || old.portrait != new.portrait) {
             // Camera phones pick the new config up with their next heartbeat (within ~1 s).
             configVersion.incrementAndGet()
@@ -394,6 +395,7 @@ class DirectorEngine(context: Context) {
             videoBitrate = s.videoBitrate,
             audioSource = s.audioMode.source,
             noiseSuppression = s.noiseSuppression,
+            audioDelayMs = s.audioDelayMs,
         )
         _live.value = LiveStatus.CONNECTING
         if (!out.start(cfg, findInput(_selectedInput.value), _micMuted.value)) {

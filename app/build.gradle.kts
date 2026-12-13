@@ -18,20 +18,39 @@ android {
         versionName = "1.0.0"
     }
 
+    // Release signing. The key file and its password are never written in the code:
+    //  - the key file is keystore/lifelive-release-v2.p12 (made once by the "Create signing key"
+    //    GitHub action, see README),
+    //  - the password comes from the SIGNING_PASSWORD environment variable (a GitHub secret on CI)
+    //    or from signingPassword=... in your own ~/.gradle/gradle.properties when building locally.
+    // Without both, the APK is signed with a throwaway debug key: fine for testing, but it can't
+    // update an installed copy and is never published as a release.
+    val releaseKeyFile = rootProject.file("keystore/lifelive-release-v2.p12")
+    val signingPassword = System.getenv("SIGNING_PASSWORD")?.takeIf { it.isNotBlank() }
+        ?: providers.gradleProperty("signingPassword").orNull?.takeIf { it.isNotBlank() }
+    val hasReleaseKey = releaseKeyFile.exists() && signingPassword != null
+
     signingConfigs {
-        create("release") {
-            storeFile = rootProject.file("keystore/lifelive-release.jks")
-            storeType = "PKCS12"
-            storePassword = "LifeLive2026!"
-            keyAlias = "lifelive"
-            keyPassword = "LifeLive2026!"
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = releaseKeyFile
+                storeType = "PKCS12"
+                storePassword = signingPassword
+                keyAlias = "lifelive"
+                keyPassword = signingPassword
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("No release signing key/password found: signing with the debug key (test build only).")
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             applicationIdSuffix = ".debug"

@@ -69,6 +69,8 @@ data class StudioSettings(
     val fill: Boolean = true,
     val audioMode: AudioMode = AudioMode.CAMCORDER,
     val noiseSuppression: Boolean = false,
+    /** Holds the sound back so it lines up with camera video, which arrives a little late over Wi-Fi. */
+    val audioDelayMs: Int = DEFAULT_AUDIO_DELAY_MS,
 ) {
     val outputWidth: Int get() = if (portrait) quality.height else quality.width
     val outputHeight: Int get() = if (portrait) quality.width else quality.height
@@ -95,6 +97,8 @@ data class StudioSettings(
 
     companion object {
         const val FACEBOOK_RTMPS = "rtmps://live-api-s.facebook.com:443/rtmp/"
+        const val DEFAULT_AUDIO_DELAY_MS = 150
+        const val MAX_AUDIO_DELAY_MS = 1000
     }
 }
 
