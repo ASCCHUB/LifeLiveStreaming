@@ -36,9 +36,21 @@ data class CameraSlot(
 
 enum class LiveStatus { OFFLINE, CONNECTING, LIVE, RECONNECTING }
 
+/**
+ * Output resolution. Bitrates are for 30 fps; [StudioSettings] scales them for other frame rates.
+ * [videoBitrate] is what goes to Facebook, [cameraBitrate] is the Wi-Fi link from each camera phone.
+ */
 enum class Quality(val label: String, val width: Int, val height: Int, val videoBitrate: Int, val cameraBitrate: Int) {
-    HD720("720p HD", 1280, 720, 3_500_000, 2_500_000),
-    FHD1080("1080p Full HD", 1920, 1080, 6_000_000, 5_000_000),
+    SD480("480p SD", 848, 480, 1_500_000, 1_500_000),
+    HD720("720p HD", 1280, 720, 3_500_000, 3_000_000),
+    FHD1080("1080p Full HD", 1920, 1080, 6_000_000, 6_000_000),
+}
+
+/** Output frame rate. 25 fps avoids flicker under 50 Hz mains lighting. */
+enum class FrameRate(val label: String, val fps: Int) {
+    FPS25("25 fps", 25),
+    FPS30("30 fps", 30),
+    FPS60("60 fps", 60),
 }
 
 enum class AudioMode(val label: String, val source: Int) {
@@ -52,6 +64,7 @@ data class StudioSettings(
     val rtmpUrl: String = FACEBOOK_RTMPS,
     val streamKey: String = "",
     val quality: Quality = Quality.HD720,
+    val frameRate: FrameRate = FrameRate.FPS30,
     val portrait: Boolean = false,
     val fill: Boolean = true,
     val audioMode: AudioMode = AudioMode.CAMCORDER,
@@ -59,6 +72,19 @@ data class StudioSettings(
 ) {
     val outputWidth: Int get() = if (portrait) quality.height else quality.width
     val outputHeight: Int get() = if (portrait) quality.width else quality.height
+    val fps: Int get() = frameRate.fps
+
+    /** 60 fps needs about 1.5x the bits of 30 fps for the same picture quality. */
+    private val fpsFactor: Float get() = when {
+        fps > 30 -> 1.5f
+        else -> fps / 30f
+    }
+    val videoBitrate: Int get() = (quality.videoBitrate * fpsFactor).toInt()
+    val cameraBitrate: Int get() = (quality.cameraBitrate * fpsFactor).toInt()
+
+    /** Short label for the top bar, e.g. "720p30 · 16:9". */
+    val outputLabel: String
+        get() = "${quality.label.substringBefore(' ')}$fps · ${if (portrait) "9:16" else "16:9"}"
 
     fun fullUrl(): String {
         val base = rtmpUrl.trim()

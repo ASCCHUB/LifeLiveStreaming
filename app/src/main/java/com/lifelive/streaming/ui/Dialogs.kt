@@ -61,6 +61,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.lifelive.streaming.director.AudioMode
 import com.lifelive.streaming.director.CameraSlot
 import com.lifelive.streaming.director.FrameBus
+import com.lifelive.streaming.director.FrameRate
 import com.lifelive.streaming.director.PairingInfo
 import com.lifelive.streaming.director.Quality
 import com.lifelive.streaming.director.SlotStatus
@@ -201,6 +202,7 @@ fun SettingsDialog(
     var key by remember { mutableStateOf(settings.streamKey) }
     var showKey by remember { mutableStateOf(false) }
     var quality by remember { mutableStateOf(settings.quality) }
+    var frameRate by remember { mutableStateOf(settings.frameRate) }
     var portrait by remember { mutableStateOf(settings.portrait) }
     var fill by remember { mutableStateOf(settings.fill) }
     var audioMode by remember { mutableStateOf(settings.audioMode) }
@@ -210,7 +212,7 @@ fun SettingsDialog(
     fun save() {
         onSave(
             settings.copy(
-                rtmpUrl = url.trim(), streamKey = key.trim(), quality = quality, portrait = portrait,
+                rtmpUrl = url.trim(), streamKey = key.trim(), quality = quality, frameRate = frameRate, portrait = portrait,
                 fill = fill, audioMode = audioMode, noiseSuppression = noise,
             )
         )
@@ -257,11 +259,24 @@ fun SettingsDialog(
             Text("Your stream key is stored encrypted on this phone only.", color = Studio.Muted, fontSize = 12.sp)
 
             Section("OUTPUT")
+            Text("Resolution", color = Studio.Muted, fontSize = 12.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (q in Quality.entries) {
                     Pick(q.label, quality == q, enabled = !isLive) { quality = q }
                 }
             }
+            Text("Frame rate", color = Studio.Muted, fontSize = 12.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (f in FrameRate.entries) {
+                    Pick(f.label, frameRate == f, enabled = !isLive) { frameRate = f }
+                }
+            }
+            val preview = settings.copy(quality = quality, frameRate = frameRate)
+            Text(
+                "Upload to Facebook: about %.1f Mbps. Your internet upload should be at least %.0f Mbps."
+                    .format(preview.videoBitrate / 1_000_000f, kotlin.math.ceil(preview.videoBitrate * 1.6 / 1_000_000.0)),
+                color = Studio.Muted, fontSize = 12.sp
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pick("Landscape 16:9", !portrait, enabled = !isLive) { portrait = false }
                 Pick("Portrait 9:16", portrait, enabled = !isLive) { portrait = true }
@@ -271,9 +286,11 @@ fun SettingsDialog(
                 Pick("Fit (black bars)", !fill) { fill = false }
             }
             Text(
-                "720p is the safest for mobile internet. 1080p needs a steady upload of at least 8 Mbps.",
+                "480p for weak mobile internet, 720p for most streams, 1080p only on a strong connection. " +
+                    "Use 25 fps if lights flicker on camera (50 Hz power). 60 fps needs newer phones.",
                 color = Studio.Muted, fontSize = 12.sp
             )
+            UrduText("کمزور انٹرنیٹ پر 480p، عام طور پر 720p۔ اگر روشنی جھلملائے تو 25 fps منتخب کریں۔")
 
             Section("AUDIO (director phone microphone)")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

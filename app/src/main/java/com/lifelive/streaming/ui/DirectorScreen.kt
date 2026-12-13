@@ -122,7 +122,7 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
             Column(Modifier.fillMaxSize()) {
                 TopBar(
                     live = live, liveSince = liveSince, uploadKbps = uploadKbps, netQuality = netQuality,
-                    outputLabel = "${settings.quality.label.substringBefore(' ')} · ${if (settings.portrait) "9:16" else "16:9"}",
+                    outputLabel = settings.outputLabel,
                     onBack = { if (isLive) confirmExit = true else { engine.shutdown(); onExit() } },
                     onSettings = { showSettings = true },
                 )
@@ -370,7 +370,7 @@ private fun CameraTile(
             .combinedClickable(onClick = onTap, onLongClick = onMenu)
     ) {
         if (showVideo) {
-            VideoView(engine.buses[slot.id], egl, Modifier.fillMaxSize().padding(3.dp))
+            VideoView(engine.buses[slot.id], egl, Modifier.fillMaxSize().padding(3.dp), maxFps = TILE_PREVIEW_FPS)
         } else {
             Column(
                 Modifier.align(Alignment.Center).padding(8.dp),
@@ -602,3 +602,6 @@ private fun ControlBar(
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier =
     this.combinedClickable(onClick = onClick)
+
+/** Camera tiles redraw at this rate; the PROGRAM monitor and full screen stay at full rate. */
+private const val TILE_PREVIEW_FPS = 15f

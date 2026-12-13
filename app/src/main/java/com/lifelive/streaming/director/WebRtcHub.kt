@@ -59,8 +59,9 @@ class WebRtcHub(
     /**
      * Handle an SDP offer from camera [slot] and return the complete SDP answer (with all
      * local ICE candidates), or null on failure. Blocking - call from a worker thread.
+     * [maxBitrateBps] is the camera's target bitrate; the answer tells the phone to start near it.
      */
-    fun handleOffer(slot: Int, offerSdp: String): String? = synchronized(slotLocks[slot]) {
+    fun handleOffer(slot: Int, offerSdp: String, maxBitrateBps: Int): String? = synchronized(slotLocks[slot]) {
         closePeerLocked(slot)
         val bus = buses[slot]
         val gathered = CountDownLatch(1)
@@ -120,7 +121,7 @@ class WebRtcHub(
         }
         // Wait for host candidates (local network -> this is fast, usually < 200 ms).
         gathered.await(3, TimeUnit.SECONDS)
-        pc.localDescription?.description
+        pc.localDescription?.description?.let { SdpTuning.withBitrateHints(it, maxBitrateBps) }
     }
 
     fun closePeer(slot: Int) {

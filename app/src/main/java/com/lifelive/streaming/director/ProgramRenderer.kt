@@ -23,9 +23,11 @@ import java.util.concurrent.TimeUnit
  *   just moving this sink from one bus to another, which is instant.
  * - Every incoming frame is forwarded to [monitor] (the big PROGRAM preview on screen).
  * - While the stream is live, each new frame is drawn into an off-screen texture (FBO),
- *   scaled to the output size. A separate clock then pushes that texture into the video
- *   encoder at a constant frame rate. So the encoder never starves: if a camera hiccups or
- *   during a switch, the last good picture is held instead of the stream breaking.
+ *   scaled to the output size, and passed straight on to the video encoder. Passing frames
+ *   through as they arrive keeps motion smooth (a second fixed clock beating against the
+ *   camera's own clock made the output judder: some frames shown twice, others dropped).
+ * - If a camera hiccups, or during a switch, a hold timer keeps re-sending the last good
+ *   picture at the output frame rate, so the encoder never starves and the stream never breaks.
  */
 class ProgramRenderer(private val rootEgl: EglBase) : VideoSink {
 
@@ -48,8 +50,9 @@ class ProgramRenderer(private val rootEgl: EglBase) : VideoSink {
     private var outW = 0
     private var outH = 0
     private var frameIntervalMs = 33L
-    private var tickStart = 0L
-    private var tickCount = 0L
+    private var minIntervalMs = 25L
+    private var lastPushAt = 0L
+    private var deferredScheduled = false
     private val drawMatrix = Matrix()
 
     @Volatile
@@ -110,6 +113,11 @@ class ProgramRenderer(private val rootEgl: EglBase) : VideoSink {
                 outW = width
                 outH = height
                 frameIntervalMs = (1000L / fps.coerceIn(1, 60)).coerceAtLeast(1)
+                // Never feed the encoder much faster than the output rate (a frame that comes
+                // early is sent a few ms later instead of being dropped).
+                minIntervalMs = (frameIntervalMs * 9 / 10).coerceAtLeast(1)
+                lastPushAt = 0L
+                deferredScheduled = false
                 drawer = GlRectDrawer()
                 frameDrawer = VideoFrameDrawer()
                 fbo = GlTextureFrameBuffer(GLES20.GL_RGBA).apply { setSize(width, height) }
@@ -129,9 +137,8 @@ class ProgramRenderer(private val rootEgl: EglBase) : VideoSink {
         }
         handler = h
         running = true
-        tickStart = SystemClock.uptimeMillis()
-        tickCount = 0
-        h.post(tick)
+        // Start the hold clock right away so the encoder gets (black) frames even before a camera is on air.
+        h.post { push(frameIntervalMs) }
         return true
     }
 
@@ -158,24 +165,39 @@ class ProgramRenderer(private val rootEgl: EglBase) : VideoSink {
         }
     }
 
-    private val tick = object : Runnable {
-        override fun run() {
-            val h = handler ?: return
-            if (!running) return
-            pushToEncoder()
-            tickCount++
-            // Drift-free fixed frame clock.
-            val next = tickStart + tickCount * frameIntervalMs
-            val now = SystemClock.uptimeMillis()
-            if (next < now - 500) {
-                // We fell far behind (device was busy) - resync instead of bursting frames.
-                tickStart = now
-                tickCount = 0
-                h.postAtTime(this, now + frameIntervalMs)
-            } else {
-                h.postAtTime(this, next)
-            }
+    /** Re-sends the last picture when no fresh camera frame arrived in time. */
+    private val hold = Runnable { if (running) push(frameIntervalMs) }
+
+    /** Sends a fresh frame that arrived too soon after the previous one. */
+    private val deferred = Runnable {
+        deferredScheduled = false
+        if (running) push(holdDelayMs())
+    }
+
+    private fun holdDelayMs(): Long = frameIntervalMs + frameIntervalMs / 2
+
+    /** A new camera frame is in the FBO: send it now, or as soon as the rate cap allows. */
+    private fun onFreshFrame() {
+        val h = handler ?: return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastPushAt >= minIntervalMs) {
+            push(holdDelayMs())
+        } else if (!deferredScheduled) {
+            deferredScheduled = true
+            h.postAtTime(deferred, lastPushAt + minIntervalMs)
         }
+    }
+
+    /** Push the FBO to the encoder, then re-arm the hold timer for [nextHoldMs]. */
+    private fun push(nextHoldMs: Long) {
+        val h = handler ?: return
+        if (!running) return
+        pushToEncoder()
+        lastPushAt = SystemClock.uptimeMillis()
+        h.removeCallbacks(deferred)
+        deferredScheduled = false
+        h.removeCallbacks(hold)
+        h.postAtTime(hold, lastPushAt + nextHoldMs)
     }
 
     private fun drawPending() {
@@ -184,6 +206,7 @@ class ProgramRenderer(private val rootEgl: EglBase) : VideoSink {
             frame = pending ?: return
             pending = null
         }
+        var drawn = false
         try {
             val f = fbo
             val fd = frameDrawer
@@ -221,12 +244,14 @@ class ProgramRenderer(private val rootEgl: EglBase) : VideoSink {
                     }
                 }
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                drawn = true
             }
         } catch (t: Throwable) {
             Log.w(TAG, "drawPending failed", t)
         } finally {
             frame.release()
         }
+        if (drawn) onFreshFrame()
     }
 
     private fun pushToEncoder() {
