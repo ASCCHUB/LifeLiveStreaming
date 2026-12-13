@@ -1,0 +1,72 @@
+name: Create signing key
+
+# Run this ONCE, by hand (Actions › Create signing key › Run workflow), after:
+#   1. the repository is private, and
+#   2. the SIGNING_PASSWORD secret is set (Settings › Secrets and variables › Actions).
+# It makes a new release key protected by that password, saves it in keystore/, and starts a build.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  create-key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Safety checks
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$IS_PRIVATE" != "true" ]; then
+            echo "::error::Make the repository private first (Settings › General › Danger zone › Change visibility), then run this again."
+            exit 1
+          fi
+          if [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::error::Add the SIGNING_PASSWORD secret first (Settings › Secrets and variables › Actions)."
+            exit 1
+          fi
+          if [ ${#SIGNING_PASSWORD} -lt 12 ]; then
+            echo "::error::SIGNING_PASSWORD is too short. Use at least 12 characters (longer is better)."
+            exit 1
+          fi
+          if [ -f keystore/lifelive-release-v2.p12 ]; then
+            echo "::error::A signing key already exists. Making a new one would stop updates from installing, so nothing was changed."
+            exit 1
+          fi
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Create the key
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          mkdir -p keystore
+          keytool -genkeypair -noprompt \
+            -keystore keystore/lifelive-release-v2.p12 -storetype PKCS12 \
+            -alias lifelive -keyalg RSA -keysize 4096 -validity 10000 \
+            -storepass:env SIGNING_PASSWORD -keypass:env SIGNING_PASSWORD \
+            -dname "CN=Life Live Streaming, O=ASCCHUB"
+
+      - name: Save the key in the repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add keystore/lifelive-release-v2.p12
+          git commit -m "Add new release signing key"
+          git push
+
+      - name: Build the app with the new key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-apk.yml --ref "${{ github.ref_name }}"

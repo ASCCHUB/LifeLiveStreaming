@@ -82,8 +82,25 @@ broadcast.
 Android Studio (Ladybug or newer) → Open the folder → Build › Build APK(s).  
 Command line: `./gradlew assembleRelease` → `app/build/outputs/apk/release/app-release.apk`.
 
-The release signing key is in `keystore/` (password in `app/build.gradle.kts`). Keep the repository
-private and keep that file: every future update must be signed with the same key.
+### Signing key
+
+Release APKs are signed with `keystore/lifelive-release-v2.p12`. Its password is never in the code:
+GitHub reads it from the `SIGNING_PASSWORD` secret. One-time setup:
+
+1. Make the repository private (Settings › General › Danger zone › Change visibility).
+2. Add a secret named `SIGNING_PASSWORD` (Settings › Secrets and variables › Actions › New repository secret)
+   with a long password of your own. Keep a copy somewhere safe, such as a password manager.
+3. Run Actions › **Create signing key** › Run workflow. It makes the key, saves it in `keystore/`
+   and builds a signed release.
+
+Every future update must be signed with this same key, so never delete the key file or lose the
+password. Without them, builds still work but are unsigned test builds and are not published.
+
+To build a signed APK on your own computer, add `signingPassword=...` to `~/.gradle/gradle.properties`
+(never to the project).
+
+The old key (`keystore/lifelive-release.jks`) was public and is retired. Apps signed with it must be
+uninstalled once before installing a build signed with the new key.
 
 ## Facebook
 

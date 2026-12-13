@@ -31,6 +31,8 @@ class SettingsRepo(context: Context) {
         fill = prefs.getBoolean("fill", true),
         audioMode = enumOr(prefs.getString("audioMode", null), AudioMode.CAMCORDER),
         noiseSuppression = prefs.getBoolean("noiseSuppression", false),
+        audioDelayMs = prefs.getInt("audioDelayMs", StudioSettings.DEFAULT_AUDIO_DELAY_MS)
+            .coerceIn(0, StudioSettings.MAX_AUDIO_DELAY_MS),
     )
 
     fun save(s: StudioSettings) {
@@ -43,6 +45,7 @@ class SettingsRepo(context: Context) {
             .putBoolean("fill", s.fill)
             .putString("audioMode", s.audioMode.name)
             .putBoolean("noiseSuppression", s.noiseSuppression)
+            .putInt("audioDelayMs", s.audioDelayMs)
             .apply()
     }
 

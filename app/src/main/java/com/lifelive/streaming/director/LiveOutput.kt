@@ -18,6 +18,7 @@ data class OutputConfig(
     val videoBitrate: Int,
     val audioSource: Int,
     val noiseSuppression: Boolean,
+    val audioDelayMs: Int = 0,
 )
 
 /**
@@ -77,6 +78,7 @@ class LiveOutput(
             }
             val a = AudioEncoder(cfg.audioSource, cfg.noiseSuppression, baseUs, this)
             a.muted = muted
+            a.delayMs = cfg.audioDelayMs
             a.start(preferredInput)
             audio = a
         } catch (t: Throwable) {
@@ -114,6 +116,12 @@ class LiveOutput(
 
     fun setMuted(muted: Boolean) {
         audio?.muted = muted
+    }
+
+    /** Changes the sound delay while live (takes effect within a fraction of a second). */
+    fun setAudioDelay(ms: Int) {
+        config = config?.copy(audioDelayMs = ms)
+        audio?.delayMs = ms
     }
 
     fun setPreferredInput(device: AudioDeviceInfo?) {

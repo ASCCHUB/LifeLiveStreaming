@@ -33,6 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -67,6 +69,7 @@ import com.lifelive.streaming.director.Quality
 import com.lifelive.streaming.director.SlotStatus
 import com.lifelive.streaming.director.StudioSettings
 import org.webrtc.EglBase
+import kotlin.math.roundToInt
 
 @Composable
 fun StudioDialog(
@@ -207,6 +210,7 @@ fun SettingsDialog(
     var fill by remember { mutableStateOf(settings.fill) }
     var audioMode by remember { mutableStateOf(settings.audioMode) }
     var noise by remember { mutableStateOf(settings.noiseSuppression) }
+    var audioDelay by remember { mutableStateOf(settings.audioDelayMs.toFloat()) }
     val uri = LocalUriHandler.current
 
     fun save() {
@@ -214,6 +218,7 @@ fun SettingsDialog(
             settings.copy(
                 rtmpUrl = url.trim(), streamKey = key.trim(), quality = quality, frameRate = frameRate, portrait = portrait,
                 fill = fill, audioMode = audioMode, noiseSuppression = noise,
+                audioDelayMs = audioDelay.roundToInt(),
             )
         )
         onClose()
@@ -305,6 +310,25 @@ fun SettingsDialog(
                     colors = SwitchDefaults.colors(checkedTrackColor = Studio.Red)
                 )
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sound delay", modifier = Modifier.weight(1f))
+                Text("${audioDelay.roundToInt()} ms", color = Studio.Muted, fontSize = 13.sp)
+            }
+            // Can be changed while live: tap SAVE and the new delay applies at once.
+            Slider(
+                value = audioDelay,
+                onValueChange = { audioDelay = (it / 10f).roundToInt() * 10f },
+                valueRange = 0f..StudioSettings.MAX_AUDIO_DELAY_MS.toFloat(),
+                colors = SliderDefaults.colors(thumbColor = Studio.Red, activeTrackColor = Studio.Red),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                "If the sound is ahead of the picture (lips move after you hear the words), increase it. " +
+                    "If the sound is late, decrease it. About 150 ms suits most Wi-Fi cameras; " +
+                    "use 0 when only the director camera is used. You can change it while live.",
+                color = Studio.Muted, fontSize = 12.sp
+            )
+            UrduText("اگر آواز تصویر سے پہلے آئے تو Sound delay بڑھائیں، اگر بعد میں آئے تو کم کریں۔")
 
             Spacer(Modifier.height(6.dp))
             Button(
