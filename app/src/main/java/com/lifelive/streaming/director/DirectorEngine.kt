@@ -135,6 +135,7 @@ class DirectorEngine(context: Context) {
 
     init {
         program.fill = _settings.value.fill
+        program.transitionMs = _settings.value.transition.durationMs
         program.select(buses[_programSlot.value])
     }
 
@@ -236,7 +237,7 @@ class DirectorEngine(context: Context) {
     // Switching
     // =====================================================================
 
-    /** Put [slot] on air. Instant; the broadcast keeps running. */
+    /** Put [slot] on air, as a cut or a crossfade (Settings › Transition). The broadcast keeps running. */
     fun cut(slot: Int) {
         if (slot !in 0 until SLOT_COUNT) return
         _programSlot.value = slot
@@ -316,6 +317,7 @@ class DirectorEngine(context: Context) {
         _settings.value = new
         repo.save(new)
         program.fill = new.fill
+        program.transitionMs = new.transition.durationMs
         if (old.audioDelayMs != new.audioDelayMs) output?.setAudioDelay(new.audioDelayMs)
         if (old.quality != new.quality || old.frameRate != new.frameRate || old.portrait != new.portrait) {
             // Camera phones pick the new config up with their next heartbeat (within ~1 s).

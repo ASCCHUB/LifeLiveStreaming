@@ -73,6 +73,8 @@ class LiveOutput(
             val v = VideoEncoder(cfg.width, cfg.height, cfg.fps, cfg.videoBitrate, baseUs, this)
             v.start()
             video = v
+            // On a hard cut, start the new camera with a fresh full picture so it looks sharp at once.
+            renderer.onCutFrame = { v.requestKeyframe() }
             if (!renderer.attachOutput(v.inputSurface, cfg.width, cfg.height, cfg.fps)) {
                 throw IllegalStateException("Could not start the video renderer")
             }
@@ -108,6 +110,7 @@ class LiveOutput(
 
     private fun release() {
         renderer.detachOutput()
+        renderer.onCutFrame = null
         try { video?.stop() } catch (_: Throwable) {}
         try { audio?.stop() } catch (_: Throwable) {}
         video = null
