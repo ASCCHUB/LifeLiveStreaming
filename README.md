@@ -52,8 +52,10 @@ broadcast.
 ```
 
 * **Seamless switching** – the encoder and the RTMPS connection never restart. Switching just changes
-  which camera bus feeds the program renderer; the renderer keeps a constant 30 fps clock and holds the
-  last frame if a camera hiccups, so Facebook never sees a gap. Audio is independent of video.
+  which camera bus feeds the program renderer, which holds the last frame if a camera hiccups, so
+  Facebook never sees a gap. Audio is independent of video.
+* **Transitions** – Settings › Camera switch: a crossfade (0.3 to 2 s) or a hard cut. During a fade both
+  cameras keep moving and are blended on the GPU. A hard cut starts the new camera with a fresh keyframe.
 * **Pairing** – the director runs a small HTTPS server (port 8443) with a per-device certificate
   (required for camera access in Safari). Cameras join with a 6-digit code (QR code or typed),
   brute-force protected. Android cameras can also find the director automatically (mDNS).

@@ -60,6 +60,15 @@ enum class AudioMode(val label: String, val source: Int) {
     RAW("Raw / unprocessed", MediaRecorder.AudioSource.UNPROCESSED),
 }
 
+/** Camera switch style. [durationMs] 0 = hard cut, otherwise a crossfade of that length. */
+enum class Transition(val label: String, val durationMs: Int) {
+    CUT("Cut", 0),
+    FADE_SHORT("Fade 0.3 s", 300),
+    FADE_MEDIUM("Fade 0.6 s", 600),
+    FADE_LONG("Fade 1 s", 1000),
+    FADE_SLOW("Fade 2 s", 2000),
+}
+
 data class StudioSettings(
     val rtmpUrl: String = FACEBOOK_RTMPS,
     val streamKey: String = "",
@@ -71,6 +80,8 @@ data class StudioSettings(
     val noiseSuppression: Boolean = false,
     /** Holds the sound back so it lines up with camera video, which arrives a little late over Wi-Fi. */
     val audioDelayMs: Int = DEFAULT_AUDIO_DELAY_MS,
+    /** How a camera switch looks on the stream. */
+    val transition: Transition = Transition.FADE_MEDIUM,
 ) {
     val outputWidth: Int get() = if (portrait) quality.height else quality.width
     val outputHeight: Int get() = if (portrait) quality.width else quality.height

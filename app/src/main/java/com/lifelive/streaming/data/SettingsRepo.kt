@@ -8,6 +8,7 @@ import com.lifelive.streaming.director.AudioMode
 import com.lifelive.streaming.director.FrameRate
 import com.lifelive.streaming.director.Quality
 import com.lifelive.streaming.director.StudioSettings
+import com.lifelive.streaming.director.Transition
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -31,6 +32,7 @@ class SettingsRepo(context: Context) {
         fill = prefs.getBoolean("fill", true),
         audioMode = enumOr(prefs.getString("audioMode", null), AudioMode.CAMCORDER),
         noiseSuppression = prefs.getBoolean("noiseSuppression", false),
+        transition = enumOr(prefs.getString("transition", null), Transition.FADE_MEDIUM),
         audioDelayMs = prefs.getInt("audioDelayMs", StudioSettings.DEFAULT_AUDIO_DELAY_MS)
             .coerceIn(0, StudioSettings.MAX_AUDIO_DELAY_MS),
     )
@@ -46,6 +48,7 @@ class SettingsRepo(context: Context) {
             .putString("audioMode", s.audioMode.name)
             .putBoolean("noiseSuppression", s.noiseSuppression)
             .putInt("audioDelayMs", s.audioDelayMs)
+            .putString("transition", s.transition.name)
             .apply()
     }
 

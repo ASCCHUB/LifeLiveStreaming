@@ -68,6 +68,7 @@ import com.lifelive.streaming.director.PairingInfo
 import com.lifelive.streaming.director.Quality
 import com.lifelive.streaming.director.SlotStatus
 import com.lifelive.streaming.director.StudioSettings
+import com.lifelive.streaming.director.Transition
 import org.webrtc.EglBase
 import kotlin.math.roundToInt
 
@@ -210,6 +211,7 @@ fun SettingsDialog(
     var fill by remember { mutableStateOf(settings.fill) }
     var audioMode by remember { mutableStateOf(settings.audioMode) }
     var noise by remember { mutableStateOf(settings.noiseSuppression) }
+    var transition by remember { mutableStateOf(settings.transition) }
     var audioDelay by remember { mutableStateOf(settings.audioDelayMs.toFloat()) }
     val uri = LocalUriHandler.current
 
@@ -218,7 +220,7 @@ fun SettingsDialog(
             settings.copy(
                 rtmpUrl = url.trim(), streamKey = key.trim(), quality = quality, frameRate = frameRate, portrait = portrait,
                 fill = fill, audioMode = audioMode, noiseSuppression = noise,
-                audioDelayMs = audioDelay.roundToInt(),
+                audioDelayMs = audioDelay.roundToInt(), transition = transition,
             )
         )
         onClose()
@@ -296,6 +298,19 @@ fun SettingsDialog(
                 color = Studio.Muted, fontSize = 12.sp
             )
             UrduText("کمزور انٹرنیٹ پر 480p، عام طور پر 720p۔ اگر روشنی جھلملائے تو 25 fps منتخب کریں۔")
+
+            Section("CAMERA SWITCH")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (t in Transition.entries) {
+                    Pick(t.label, transition == t) { transition = t }
+                }
+            }
+            Text(
+                "Fade blends smoothly from one camera to the next on the stream. Cut switches at once. " +
+                    "You can change this while live.",
+                color = Studio.Muted, fontSize = 12.sp
+            )
+            UrduText("Fade سے کیمرہ آہستہ سے بدلتا ہے، Cut سے فوراً۔")
 
             Section("AUDIO (director phone microphone)")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
