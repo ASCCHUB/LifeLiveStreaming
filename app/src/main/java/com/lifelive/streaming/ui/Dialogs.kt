@@ -146,6 +146,7 @@ fun PairingDialog(
                 Step("2", "iPhone: open the Camera app and scan the QR code. Android: scan it, or open Life Live Streaming › Camera mode.")
                 Step("3", "If Safari/Chrome warns “not private”, tap Show Details › visit this website (it is this phone).")
                 Step("4", "Allow camera access, type a name, tap Start camera.")
+                Step("5", "Projector or slides: on the computer that feeds the projector, open the address below in Chrome or Edge, choose Share screen, then pick the screen or window to show.")
                 Spacer(Modifier.height(8.dp))
                 UrduText("۱۔ کیمرہ فون کو اسی وائی فائی سے جوڑیں\n۲۔ QR کوڈ اسکین کریں\n۳۔ وارننگ آئے تو Show Details پھر visit this website دبائیں\n۴۔ کیمرہ کی اجازت دیں اور Start camera دبائیں")
                 Spacer(Modifier.height(8.dp))
@@ -162,7 +163,7 @@ fun PairingDialog(
         Spacer(Modifier.height(6.dp))
         val connected = slots.filter { it.id != 0 && it.status != SlotStatus.EMPTY }
         if (connected.isEmpty()) {
-            Text("None yet — up to 3 phones can join.", color = Studio.Muted)
+            Text("None yet — up to 3 phones and 1 computer screen can join.", color = Studio.Muted)
         } else {
             for (s in connected) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {

@@ -66,6 +66,14 @@ broadcast.
 * **Security** – stream key encrypted with an Android Keystore AES-GCM key; the camera page only
   accepts the director's own certificate inside the in-app WebView.
 
+## Projector screen
+
+The director can switch to the projector picture (slides, a video, a laptop screen) like any camera.
+On the computer that feeds the projector, open the camera address from the **Connect cameras** screen in
+Chrome or Edge, accept the certificate warning, pick **Share screen** and press Start. The browser asks
+which screen or window to share; it then shows up as **SCREEN** (button **S**) on the director. Phones
+can't share a screen this way, and an HDMI capture card is not supported yet.
+
 ## Project layout
 
 | Path | What |
