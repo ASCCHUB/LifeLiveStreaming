@@ -4,6 +4,12 @@ import android.media.MediaRecorder
 
 enum class SlotStatus { EMPTY, CONNECTING, CONNECTED, RECONNECTING }
 
+/** Slot reserved for a shared computer screen (the projector / slides). */
+const val SCREEN_SLOT = 4
+
+/** The order the director screen shows inputs in: phone cameras, director camera, screen. */
+val SLOT_ORDER = listOf(1, 2, 3, 0, SCREEN_SLOT)
+
 data class CameraSlot(
     val id: Int,
     val status: SlotStatus = SlotStatus.EMPTY,
@@ -18,7 +24,18 @@ data class CameraSlot(
     val facing: String = "",
     val torch: Boolean = false,
 ) {
-    val label: String get() = if (id == 0) "CAM D" else "CAM $id"
+    val label: String get() = when (id) {
+        0 -> "CAM D"
+        SCREEN_SLOT -> "SCREEN"
+        else -> "CAM $id"
+    }
+
+    /** One-letter name on the CUT buttons. */
+    val shortLabel: String get() = when (id) {
+        0 -> "D"
+        SCREEN_SLOT -> "S"
+        else -> "$id"
+    }
     val isLocal: Boolean get() = id == 0
     val isOnline: Boolean get() = status == SlotStatus.CONNECTED
 

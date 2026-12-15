@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.lifelive.streaming.director.CameraSlot
 import com.lifelive.streaming.director.DirectorEngine
 import com.lifelive.streaming.director.LiveStatus
+import com.lifelive.streaming.director.SLOT_ORDER
 import com.lifelive.streaming.director.SlotStatus
 import org.webrtc.EglBase
 
@@ -155,7 +156,7 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            for (slot in listOf(1, 2, 3, 0).map { slots[it] }) {
+                            for (slot in SLOT_ORDER.map { slots[it] }) {
                                 CameraTile(
                                     slot = slot, engine = engine, egl = egl, programSlot = programSlot, live = live,
                                     onTap = { onTileTap(slot) }, onMenu = { menuSlot = slot.id },
@@ -179,7 +180,7 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
                                 .aspectRatio(if (settings.portrait) 3f / 4f else 16f / 9f),
                             onFullscreen = { fullscreen = -1 },
                         )
-                        val order = listOf(1, 2, 3, 0).map { slots[it] }
+                        val order = SLOT_ORDER.map { slots[it] }
                         for (row in order.chunked(2)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (slot in row) {
@@ -458,7 +459,7 @@ private fun SwitcherBar(
             "CUT", color = Studio.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
-        for (id in listOf(1, 2, 3, 0)) {
+        for (id in SLOT_ORDER) {
             val slot = slots[id]
             val isProgram = id == programSlot
             val available = slot.status != SlotStatus.EMPTY
@@ -484,7 +485,7 @@ private fun SwitcherBar(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (id == 0) "D" else "$id", color = fg, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(slot.shortLabel, color = fg, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
                         when {
                             isProgram && onAirState -> "ON AIR"

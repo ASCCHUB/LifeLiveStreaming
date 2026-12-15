@@ -93,11 +93,15 @@
       <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" autocomplete="off">
     </div>
 
-    <label>Lens</label>
+    <label>Source</label>
     <div class="seg" id="lens">
       <button data-f="environment" class="on">Back camera</button>
       <button data-f="user">Front camera</button>
+      <button data-f="screen" id="screenOpt" style="display:none">Share screen</button>
     </div>
+    <p class="sub" id="screenNote" style="display:none;margin-top:8px">On the computer that feeds the projector:
+      choose <b>Share screen</b> to send your slides or projector picture to the director.
+      <span class="ur">پروجیکٹر والے کمپیوٹر پر Share screen منتخب کریں۔</span></p>
 
     <button class="primary" id="go">Start camera</button>
     <div id="error"></div>
@@ -116,7 +120,8 @@
     <span id="stats"></span>
     <span class="pill" id="bat" style="display:none"></span>
   </div>
-  <div id="banner"><b id="bannerTitle"></b><span id="bannerText"></span></div>
+  <div id="banner"><b id="bannerTitle"></b><span id="bannerText"></span>
+    <button class="primary" id="reshare" style="display:none;margin-top:12px">Share again</button></div>
   <div id="hint"></div>
   <div class="bottom">
     <button class="round" id="stop" title="Stop">
@@ -159,6 +164,10 @@
   };
 
   // ---------------- setup screen ----------------
+  const canShareScreen = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  const isScreen = () => S.facing === 'screen';
+  if (canShareScreen) { $('screenOpt').style.display = ''; $('screenNote').style.display = ''; }
+  else if (isScreen()) S.facing = 'environment';
   $('name').value = S.name;
   $('code').value = S.code;
   if (params.get('c')) $('codeBox').style.display = 'none';
@@ -199,7 +208,8 @@
     S.name = $('name').value.trim();
     S.code = ($('code').value || '').replace(/\D/g, '');
     if (S.code.length !== 6) { showError('Enter the 6-digit pairing code. / چھ ہندسوں کا کوڈ لکھیں'); return; }
-    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia ||
+        (isScreen() && !canShareScreen)) {
       showError('Camera is blocked on this page. Open the https:// link from the QR code in Safari or Chrome.');
       return;
     }
@@ -210,13 +220,14 @@
     } catch (e) {
       $('go').disabled = false; $('go').textContent = 'Start camera';
       const n = e && e.name;
-      if (n === 'NotAllowedError') showError('Camera permission was denied. Allow camera access (iPhone: Settings › Safari › Camera › Allow) and try again.');
+      if (isScreen() && n === 'NotAllowedError') showError('Screen sharing was cancelled. Tap Start again and pick a screen or window to share.');
+      else if (n === 'NotAllowedError') showError('Camera permission was denied. Allow camera access (iPhone: Settings › Safari › Camera › Allow) and try again.');
       else if (n === 'NotReadableError') showError('The camera is busy in another app. Close it and try again.');
       else showError('Could not open the camera: ' + (e && e.message ? e.message : e));
       return;
     }
     try {
-      const j = await api('join', { code: S.code, clientId, name: S.name, device: deviceName(), slot: Number(store.get('ll_slot') || 0) });
+      const j = await api('join', { code: S.code, clientId, name: S.name, device: deviceName(), kind: isScreen() ? 'screen' : 'camera', slot: Number(store.get('ll_slot') || 0) });
       if (!j.ok) {
         stopTracks();
         $('go').disabled = false; $('go').textContent = 'Start camera';
@@ -236,7 +247,12 @@
     S.running = true;
     requestWakeLock();
     setupBattery();
-    showHint(S.config.portrait ? 'Hold the phone upright ▯' : 'Hold the phone sideways ▭', 5000);
+    if (isScreen()) {
+      $('flip').style.display = 'none';
+      showHint('Sharing your screen. You can switch to your slides now.', 6000);
+    } else {
+      showHint(S.config.portrait ? 'Hold the phone upright ▯' : 'Hold the phone sideways ▭', 5000);
+    }
     await connectVideo();
     statusLoop();
   }
@@ -244,13 +260,14 @@
   function acceptJoin(j) {
     S.token = j.token; S.slot = j.slot;
     store.set('ll_slot', String(j.slot));
-    $('slot').textContent = 'CAM ' + j.slot;
+    $('slot').textContent = j.slot === 4 ? 'SCREEN' : 'CAM ' + j.slot;
     if (j.config) S.config = j.config;
     if (typeof j.configVersion === 'number') S.configVersion = j.configVersion;
   }
 
   function deviceName() {
     const ua = navigator.userAgent;
+    if (isScreen()) return /Mac/.test(ua) ? 'Mac screen' : /Windows/.test(ua) ? 'Windows screen' : 'Computer screen';
     if (/iPhone/.test(ua)) return 'iPhone';
     if (/iPad/.test(ua)) return 'iPad';
     const m = ua.match(/Android [\d.]+; ([^;)]+)/);
@@ -268,7 +285,39 @@
     };
   }
 
+  async function openScreen() {
+    stopTracks();
+    const c = S.config;
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      audio: false,
+      video: { frameRate: { ideal: c.fps || 30, max: c.fps || 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    S.stream = stream;
+    const v = $('video');
+    v.srcObject = stream;
+    v.classList.remove('mirror');
+    try { await v.play(); } catch (e) {}
+    const track = stream.getVideoTracks()[0];
+    // Slides and text: keep them sharp rather than smooth.
+    try { track.contentHint = 'detail'; } catch (e) {}
+    track.onended = () => {
+      if (!S.running) return;
+      // The browser only allows sharing again after a click.
+      $('reshare').style.display = '';
+      showBanner('Screen sharing stopped', 'Click Share again to keep showing the projector screen. / دوبارہ شیئر کرنے کے لیے کلک کریں', 0);
+    };
+    setupCapabilities(track);
+    return track;
+  }
+
+  $('reshare').onclick = async () => {
+    $('reshare').style.display = 'none';
+    hideBanner();
+    await recoverCamera();
+  };
+
   async function openCamera() {
+    if (isScreen()) return openScreen();
     stopTracks();
     const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: videoConstraints() });
     S.stream = stream;
@@ -293,11 +342,18 @@
       if (S.sender) await S.sender.replaceTrack(track);
       else await connectVideo();
     } catch (e) {
+      if (isScreen()) {
+        // Sharing needs a click: offer the button instead of retrying on a timer.
+        $('reshare').style.display = '';
+        showBanner('Screen sharing stopped', 'Click Share again to keep showing the projector screen.', 0);
+        return;
+      }
       setTimeout(() => { if (S.running) recoverCamera(); }, 2000);
     }
   }
 
   async function flip() {
+    if (isScreen()) return;
     S.facing = S.facing === 'user' ? 'environment' : 'user';
     store.set('ll_facing', S.facing);
     S.torch = false; $('torch').classList.remove('on');
@@ -399,7 +455,7 @@
         await waitIce(pc, 2500);
         let res = await api('offer', { token: S.token, sdp: pc.localDescription.sdp }, 15000);
         if (!res.ok && res.error === 'rejoin') {
-          const j = await api('join', { code: S.code, clientId, name: S.name, device: deviceName(), slot: S.slot || 0 });
+          const j = await api('join', { code: S.code, clientId, name: S.name, device: deviceName(), kind: isScreen() ? 'screen' : 'camera', slot: S.slot || 0 });
           if (!j.ok) throw new Error(j.error);
           acceptJoin(j);
           res = await api('offer', { token: S.token, sdp: pc.localDescription.sdp }, 15000);
@@ -446,7 +502,8 @@
       // Never send a smaller picture than the camera captures (unless the link is really weak).
       p.encodings[0].scaleResolutionDownBy = 1;
       // 'balanced' keeps the resolution up instead of shrinking the picture to protect frame rate.
-      p.degradationPreference = 'balanced';
+      // Screens keep full sharpness for text; cameras keep the picture size up but may drop frames.
+      p.degradationPreference = isScreen() ? 'maintain-resolution' : 'balanced';
       await sender.setParameters(p);
     } catch (e) {}
   }
@@ -456,7 +513,8 @@
     S.config = cfg;
     const t = S.stream && S.stream.getVideoTracks()[0];
     if (t) {
-      try { await t.applyConstraints(videoConstraints()); } catch (e) {}
+      const cons = isScreen() ? { frameRate: { ideal: cfg.fps || 30, max: cfg.fps || 30 } } : videoConstraints();
+      try { await t.applyConstraints(cons); } catch (e) {}
     }
     if (old.maxBitrate !== cfg.maxBitrate && S.pc) {
       // The bitrate limits are agreed when the video link is set up, so set it up again.
@@ -465,7 +523,7 @@
     } else {
       applyBitrate();
     }
-    showHint(cfg.portrait ? 'Director wants: hold the phone upright ▯' : 'Director wants: hold the phone sideways ▭', 5000);
+    if (!isScreen()) showHint(cfg.portrait ? 'Director wants: hold the phone upright ▯' : 'Director wants: hold the phone sideways ▭', 5000);
   }
 
   // ---------------- heartbeat / tally ----------------
@@ -495,7 +553,7 @@
         battery: S.battery ? Math.round(S.battery.level * 100) : null,
         charging: S.battery ? !!S.battery.charging : false,
         kbps: S.kbps, fps: S.fps, width: S.w || 0, height: S.h || 0,
-        facing: S.facing === 'user' ? 'front' : 'back', torch: S.torch
+        facing: isScreen() ? 'screen' : S.facing === 'user' ? 'front' : 'back', torch: S.torch
       }, 5000);
       S.statusFails = 0;
       if (!r.ok) {
@@ -600,20 +658,22 @@
     if (document.visibilityState === 'visible' && S.running) {
       requestWakeLock();
       const t = S.stream && S.stream.getVideoTracks()[0];
-      if (!t || t.readyState === 'ended') recoverCamera();
+      if (!isScreen() && (!t || t.readyState === 'ended')) recoverCamera();
       if (!S.pc || S.pc.connectionState === 'failed' || S.pc.connectionState === 'closed') connectVideo();
-    } else if (document.visibilityState === 'hidden' && S.running) {
+    } else if (document.visibilityState === 'hidden' && S.running && !isScreen()) {
       showBanner('Camera paused', 'Keep this page open with the screen on. / یہ صفحہ کھلا رکھیں اور اسکرین آن رکھیں', 0);
     }
   });
 
   // Coming back to the page after it was paused: clear the banner once video flows again.
   setInterval(() => {
-    if (S.running && S.pc && S.pc.connectionState === 'connected' && document.visibilityState === 'visible') hideBanner();
+    if (S.running && S.pc && S.pc.connectionState === 'connected' && document.visibilityState === 'visible' &&
+        $('reshare').style.display === 'none') hideBanner();
   }, 2000);
 
   // Auto-start when the QR link already carries the code and the name was set before.
-  if (params.get('c') && S.name && params.get('auto') === '1') start();
+  // (Not for screen sharing: the browser asks which screen to share only after a click.)
+  if (params.get('c') && S.name && params.get('auto') === '1' && !isScreen()) start();
 })();
 </script>
 </body>

@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The heart of the director phone. Owns:
- *  - the 4 camera slots (0 = this phone's camera, 1..3 = paired phones)
+ *  - the 5 input slots (0 = this phone's camera, 1..3 = paired phones, 4 = shared computer screen)
  *  - the program switcher (which slot is on air)
  *  - the HTTPS pairing / signalling server
  *  - the RTMPS broadcast to Facebook
@@ -499,12 +499,16 @@ class DirectorEngine(context: Context) {
         val name = b.optString("name").trim().take(24)
         val device = b.optString("device").trim().take(48)
         val wanted = b.optInt("slot", 0)
+        val isScreen = b.optString("kind") == "screen"
+        // A shared screen goes to the SCREEN slot first; phone cameras to 1..3 first. Either may
+        // use the other kind's free slot when its own are taken.
+        val preferred = if (isScreen) listOf(SCREEN_SLOT, 1, 2, 3) else listOf(1, 2, 3, SCREEN_SLOT)
 
         val session: Session = synchronized(sessionLock) {
             val existing = sessions.values.firstOrNull { it.clientId == clientId }
             val slot = existing?.slot
-                ?: wanted.takeIf { it in 1 until SLOT_COUNT && sessions[it] == null }
-                ?: (1 until SLOT_COUNT).firstOrNull { sessions[it] == null }
+                ?: wanted.takeIf { it in 1 until SLOT_COUNT && sessions[it] == null && (it == SCREEN_SLOT) == isScreen }
+                ?: preferred.firstOrNull { sessions[it] == null }
                 ?: return err("full")
             val s = Session(slot, clientId, UUID.randomUUID().toString(), SystemClock.elapsedRealtime())
             sessions[slot] = s
@@ -513,7 +517,7 @@ class DirectorEngine(context: Context) {
         updateSlot(session.slot) {
             it.copy(
                 status = if (it.status == SlotStatus.CONNECTED) SlotStatus.RECONNECTING else SlotStatus.CONNECTING,
-                name = name.ifBlank { "Camera ${session.slot}" },
+                name = name.ifBlank { if (isScreen) "Projector" else "Camera ${session.slot}" },
                 device = device,
             )
         }
@@ -646,7 +650,7 @@ class DirectorEngine(context: Context) {
 
     companion object {
         private const val TAG = "DirectorEngine"
-        const val SLOT_COUNT = 4
+        const val SLOT_COUNT = 5
         private const val BASE_PORT = 8443
         private const val HEARTBEAT_LOST_MS = 5_000L
         private const val SESSION_TIMEOUT_MS = 90_000L
