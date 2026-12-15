@@ -69,6 +69,10 @@ class LiveOutput(
             rtmp.setVideoResolution(cfg.width, cfg.height)
             rtmp.setFps(cfg.fps)
             rtmp.setAudioInfo(AudioEncoder.SAMPLE_RATE, true)
+            // Upload queue of about MAX_QUEUE_SECONDS. A bigger queue only adds delay on Facebook
+            // when the internet slows down (the stream falls further and further behind).
+            try { rtmp.resizeCache((cfg.fps + AUDIO_PACKETS_PER_SECOND) * MAX_QUEUE_SECONDS) } catch (_: Throwable) {}
+            waitForKeyframe = false
 
             val v = VideoEncoder(cfg.width, cfg.height, cfg.fps, cfg.videoBitrate, baseUs, this)
             v.start()
@@ -134,6 +138,25 @@ class LiveOutput(
     /** Bytes sent so far (for the upload-speed indicator). */
     fun bytesSent(): Long = try { rtmp.bytesSend } catch (_: Throwable) { 0L }
 
+    @Volatile
+    private var waitForKeyframe = false
+
+    /**
+     * Keeps the delay to Facebook short, the way OBS does: when more than about half the upload
+     * queue (around 1.5 s) is waiting, drop what is queued and carry on from a fresh keyframe.
+     * Viewers see a short skip instead of the stream drifting seconds behind. Returns true if it
+     * had to drop.
+     */
+    fun trimBacklog(): Boolean {
+        val backed = try { rtmp.hasCongestion(50f) } catch (_: Throwable) { false }
+        if (!backed) return false
+        waitForKeyframe = true
+        try { rtmp.clearCache() } catch (_: Throwable) {}
+        video?.requestKeyframe()
+        Log.w(TAG, "upload queue too long: dropped it and restarted from a keyframe")
+        return true
+    }
+
     fun hasCongestion(): Boolean = try { rtmp.hasCongestion(20f) } catch (_: Throwable) { false }
 
     fun droppedVideoFrames(): Long = try { rtmp.droppedVideoFrames } catch (_: Throwable) { 0L }
@@ -161,7 +184,13 @@ class LiveOutput(
     }
 
     override fun onVideoPacket(buffer: ByteBuffer, info: MediaCodec.BufferInfo) {
-        if (rtmp.isStreaming) rtmp.sendVideo(buffer, info)
+        if (!rtmp.isStreaming) return
+        if (waitForKeyframe) {
+            // After a drop, frames that depend on dropped ones would show as smears: skip them.
+            if (info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME == 0) return
+            waitForKeyframe = false
+        }
+        rtmp.sendVideo(buffer, info)
     }
 
     override fun onAudioPacket(buffer: ByteBuffer, info: MediaCodec.BufferInfo) {
@@ -201,5 +230,7 @@ class LiveOutput(
         private const val TAG = "LiveOutput"
         private const val RETRIES = 1000
         private const val RETRY_DELAY_MS = 3000L
+        private const val AUDIO_PACKETS_PER_SECOND = 47 // 48 kHz AAC, 1024 samples each
+        private const val MAX_QUEUE_SECONDS = 3
     }
 }
