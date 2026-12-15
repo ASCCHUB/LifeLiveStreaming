@@ -8,6 +8,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.audiofx.NoiseSuppressor
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.Surface
@@ -42,11 +43,13 @@ class VideoEncoder(
     fun start() {
         val mime = MediaFormat.MIMETYPE_VIDEO_AVC
         codec = MediaCodec.createEncoderByType(mime)
-        // Try CBR + High profile first (best for live platforms), then fall back to safe defaults.
+        // Try CBR + High profile + low latency first (what OBS sends to Facebook), then fall back
+        // step by step to safe defaults for encoders that reject a setting.
         val attempts = listOf(
-            buildFormat(cbr = true, high = true, realtime = true),
-            buildFormat(cbr = true, high = false, realtime = true),
-            buildFormat(cbr = false, high = false, realtime = false),
+            buildFormat(cbr = true, high = true, realtime = true, lowLatency = true),
+            buildFormat(cbr = true, high = true, realtime = true, lowLatency = false),
+            buildFormat(cbr = true, high = false, realtime = true, lowLatency = false),
+            buildFormat(cbr = false, high = false, realtime = false, lowLatency = false),
         )
         var configured = false
         for (format in attempts) {
@@ -66,7 +69,7 @@ class VideoEncoder(
         drainThread = Thread({ drainLoop() }, "VideoEncoderDrain").apply { start() }
     }
 
-    private fun buildFormat(cbr: Boolean, high: Boolean, realtime: Boolean): MediaFormat =
+    private fun buildFormat(cbr: Boolean, high: Boolean, realtime: Boolean, lowLatency: Boolean): MediaFormat =
         MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
@@ -88,6 +91,12 @@ class VideoEncoder(
             if (realtime) {
                 // Ask the hardware encoder to treat this as real-time work (lower latency, no frame queueing).
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
+            }
+            if (lowLatency) {
+                // No B-frames and no frame look-ahead: each frame leaves the encoder as soon as it
+                // is coded, like OBS's x264 "zerolatency" defaults for streaming.
+                if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+                if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
             }
         }
 
@@ -112,6 +121,7 @@ class VideoEncoder(
                         val buffer = codec.getOutputBuffer(index)
                         val isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                         if (buffer != null && info.size > 0 && !isConfig) {
+                            enforceKeyframeInterval(info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0)
                             info.presentationTimeUs = (info.presentationTimeUs - baseTimeUs).coerceAtLeast(0)
                             buffer.position(info.offset)
                             buffer.limit(info.offset + info.size)
@@ -132,6 +142,26 @@ class VideoEncoder(
         } catch (_: Throwable) {}
     }
 
+    private var lastKeyframeAtMs = 0L
+    private var lastKeyRequestAtMs = 0L
+
+    /**
+     * Many phone encoders stretch the keyframe gap well past the 2 s that was asked for. Facebook
+     * cuts the stream into pieces at keyframes, so a long gap means viewers see everything later.
+     * Like OBS, make sure there is a keyframe at least every 2 seconds.
+     */
+    private fun enforceKeyframeInterval(isKeyframe: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (isKeyframe || lastKeyframeAtMs == 0L) {
+            lastKeyframeAtMs = now
+            return
+        }
+        if (now - lastKeyframeAtMs >= KEYFRAME_INTERVAL_MS && now - lastKeyRequestAtMs >= 500) {
+            lastKeyRequestAtMs = now
+            requestKeyframe()
+        }
+    }
+
     fun requestKeyframe() {
         try {
             codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
@@ -148,6 +178,7 @@ class VideoEncoder(
 
     companion object {
         private const val TAG = "VideoEncoder"
+        private const val KEYFRAME_INTERVAL_MS = 2000L
     }
 }
 

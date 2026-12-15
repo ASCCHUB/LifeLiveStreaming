@@ -460,7 +460,8 @@ class DirectorEngine(context: Context) {
         val delta = bytes - lastBytes
         lastBytes = bytes
         if (delta >= 0) _uploadKbps.value = (delta * 8 / 1000).toInt()
-        val congested = out.hasCongestion()
+        val trimmed = out.trimBacklog()
+        val congested = trimmed || out.hasCongestion()
         out.adaptBitrate(congested)
         cleanSeconds = if (congested) 0 else cleanSeconds + 1
         val ratio = if (out.targetBitrate > 0) out.currentBitrate.toFloat() / out.targetBitrate else 1f

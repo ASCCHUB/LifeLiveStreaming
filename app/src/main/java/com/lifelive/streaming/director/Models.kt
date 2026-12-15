@@ -81,7 +81,7 @@ data class StudioSettings(
     /** Holds the sound back so it lines up with camera video, which arrives a little late over Wi-Fi. */
     val audioDelayMs: Int = DEFAULT_AUDIO_DELAY_MS,
     /** How a camera switch looks on the stream. */
-    val transition: Transition = Transition.FADE_MEDIUM,
+    val transition: Transition = Transition.FADE_SHORT,
 ) {
     val outputWidth: Int get() = if (portrait) quality.height else quality.width
     val outputHeight: Int get() = if (portrait) quality.width else quality.height
