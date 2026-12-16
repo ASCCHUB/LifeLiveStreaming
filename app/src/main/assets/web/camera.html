@@ -102,6 +102,11 @@
     <p class="sub" id="screenNote" style="display:none;margin-top:8px">On the computer that feeds the projector:
       choose <b>Share screen</b> to send your slides or projector picture to the director.
       <span class="ur">پروجیکٹر والے کمپیوٹر پر Share screen منتخب کریں۔</span></p>
+    <p class="sub" id="phoneScreenNote" style="display:none;margin-top:8px;color:var(--text)">
+      This code is for sharing a screen, but phone browsers can't share their screen.
+      <b>Android:</b> open the Life Live Streaming app › Camera mode › Share this phone's screen, and scan the code again.
+      <b>Laptop:</b> open this same address on the laptop in Chrome or Edge.
+      <span class="ur">اینڈرائیڈ پر Life Live Streaming ایپ میں Share this phone's screen دبائیں اور کوڈ دوبارہ اسکین کریں۔</span></p>
 
     <button class="primary" id="go">Start camera</button>
     <div id="error"></div>
@@ -168,6 +173,15 @@
   const isScreen = () => S.facing === 'screen';
   if (canShareScreen) { $('screenOpt').style.display = ''; $('screenNote').style.display = ''; }
   else if (isScreen()) S.facing = 'environment';
+  // The director's SCREEN tile adds s=1 to its QR code.
+  if (params.get('s') === '1') {
+    if (canShareScreen) {
+      S.facing = 'screen';
+      if (!S.name) S.name = 'Projector';
+    } else {
+      $('phoneScreenNote').style.display = '';
+    }
+  }
   $('name').value = S.name;
   $('code').value = S.code;
   if (params.get('c')) $('codeBox').style.display = 'none';

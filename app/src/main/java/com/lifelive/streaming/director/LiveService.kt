@@ -1,5 +1,6 @@
 package com.lifelive.streaming.director
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,12 +8,14 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.lifelive.streaming.MainActivity
 import com.lifelive.streaming.R
 
@@ -41,8 +44,13 @@ class LiveService : Service() {
             .setOngoing(true)
             .setContentIntent(open)
             .build()
+        // Camera type too, so the director's own camera (CAM D) keeps running when the
+        // screen locks or another app is opened. Android only allows it with camera permission.
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            val camOk = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                (if (camOk) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
         } else 0
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
