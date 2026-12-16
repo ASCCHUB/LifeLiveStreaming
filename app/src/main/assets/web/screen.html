@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>Life Live Streaming · Screen</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #f2f4f8; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; cursor: none; }
+  body.show-cursor { cursor: default; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center;
+    max-width: 90%; display: none; }
+  #status b { display: block; font-size: 26px; letter-spacing: .06em; margin-bottom: 8px; }
+  #status span { color: #8a93a6; font-size: 16px; line-height: 1.6; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #e5243b;
+    box-shadow: 0 0 14px #e5243b; margin-right: 8px; vertical-align: middle; }
+  #hint { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); background: #000b;
+    border: 1px solid #ffffff22; padding: 10px 18px; border-radius: 999px; font-size: 15px; display: none; white-space: nowrap; }
+  #setup { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; cursor: default; }
+  .card { width: 100%; max-width: 420px; background: #151922; border: 1px solid #262c3a; border-radius: 20px; padding: 28px 22px; }
+  .card h1 { font-size: 22px; margin: 0 0 6px; }
+  .card p { color: #8a93a6; margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
+  input { width: 100%; padding: 14px; border-radius: 12px; border: 1px solid #262c3a; background: #0e1118; color: #fff;
+    font-size: 26px; letter-spacing: .4em; text-align: center; font-weight: 700; outline: none; }
+  button { width: 100%; margin-top: 16px; padding: 15px; border-radius: 14px; border: 0; background: #e5243b; color: #fff;
+    font: inherit; font-weight: 800; font-size: 17px; cursor: pointer; }
+  #err { color: #ff8a98; margin-top: 12px; min-height: 1em; font-size: 14px; }
+</style>
+</head>
+<body>
+<video id="video" autoplay playsinline muted></video>
+<div id="status"><b id="statusTitle"><span class="dot"></span>LIFE LIVE STREAMING</b><span id="statusText">Connecting to the director…</span></div>
+<div id="hint">Tap / click for full screen</div>
+<div id="setup">
+  <div class="card">
+    <h1><span class="dot"></span>Big screen</h1>
+    <p>Shows the live program from the director phone on this screen (for a projector or TV).</p>
+    <input id="code" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off">
+    <button id="go">Show the program</button>
+    <div id="err"></div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  const S = { code: params.get('c') || store.get('ll_screen_code') || '', token: store.get('ll_screen_token') || '',
+    pc: null, connecting: false, running: false, fails: 0, gotVideo: false };
+
+  function status(title, text) {
+    if (title === null) { $('status').style.display = 'none'; return; }
+    $('statusText').textContent = text || '';
+    $('status').style.display = 'block';
+  }
+
+  async function api(path, body, ms) {
+    const ctrl = ('AbortController' in window) ? new AbortController() : null;
+    const t = setTimeout(() => ctrl && ctrl.abort(), ms || 8000);
+    try {
+      const r = await fetch('/api/' + path, { method: 'POST', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined });
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function waitIce(pc, ms) {
+    return new Promise((resolve) => {
+      if (pc.iceGatheringState === 'complete') return resolve();
+      const done = () => { pc.removeEventListener('icegatheringstatechange', check); resolve(); };
+      const check = () => { if (pc.iceGatheringState === 'complete') done(); };
+      pc.addEventListener('icegatheringstatechange', check);
+      setTimeout(done, ms);
+    });
+  }
+
+  function preferH264(tr) {
+    try {
+      if (!tr.setCodecPreferences || !window.RTCRtpReceiver || !RTCRtpReceiver.getCapabilities) return;
+      const codecs = RTCRtpReceiver.getCapabilities('video').codecs;
+      const h = codecs.filter((c) => /h264/i.test(c.mimeType));
+      if (h.length) tr.setCodecPreferences(h.concat(codecs.filter((c) => !/h264/i.test(c.mimeType))));
+    } catch (e) {}
+  }
+
+  function closePc() {
+    if (S.pc) { S.pc.onconnectionstatechange = null; S.pc.ontrack = null; try { S.pc.close(); } catch (e) {} }
+    S.pc = null;
+  }
+
+  async function join() {
+    const j = await api('screen-join', { code: S.code, token: S.token });
+    if (!j.ok) throw new Error(j.error || 'join');
+    S.token = j.token;
+    store.set('ll_screen_token', S.token);
+    store.set('ll_screen_code', S.code);
+  }
+
+  async function connect() {
+    if (S.connecting) return;
+    S.connecting = true;
+    let attempt = 0;
+    while (S.running) {
+      try {
+        if (!S.gotVideo) status('', 'Connecting to the director…');
+        await join();
+        closePc();
+        const pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
+        S.pc = pc;
+        const tr = pc.addTransceiver('video', { direction: 'recvonly' });
+        preferH264(tr);
+        pc.ontrack = (e) => {
+          const v = $('video');
+          v.srcObject = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+          v.play().catch(() => {});
+        };
+        pc.onconnectionstatechange = () => onState(pc);
+        await pc.setLocalDescription(await pc.createOffer());
+        await waitIce(pc, 2500);
+        let res = await api('screen-offer', { token: S.token, sdp: pc.localDescription.sdp }, 15000);
+        if (!res.ok && res.error === 'rejoin') {
+          S.token = ''; await join();
+          res = await api('screen-offer', { token: S.token, sdp: pc.localDescription.sdp }, 15000);
+        }
+        if (!res.ok) throw new Error(res.error || 'offer');
+        await pc.setRemoteDescription({ type: 'answer', sdp: res.sdp });
+        break;
+      } catch (e) {
+        const m = e && e.message;
+        if (m === 'bad_code') {
+          S.running = false; S.token = ''; store.set('ll_screen_token', '');
+          showSetup('Wrong code. Use the code shown on the director phone.');
+          break;
+        }
+        if (m === 'full') status('', 'Too many screens are connected to the director.');
+        else if (m === 'locked') status('', 'Too many wrong codes. Wait one minute.');
+        else status('', 'Cannot reach the director phone. Same Wi-Fi? Retrying…');
+        attempt++;
+        await sleep(Math.min(1000 * attempt, 5000));
+      }
+    }
+    S.connecting = false;
+  }
+
+  function onState(pc) {
+    if (pc !== S.pc) return;
+    const st = pc.connectionState;
+    if (st === 'connected') { status(null); S.gotVideo = true; }
+    else if (st === 'failed' || st === 'closed') { connect(); }
+    else if (st === 'disconnected') {
+      setTimeout(() => { if (S.pc === pc && pc.connectionState !== 'connected') connect(); }, 4000);
+    }
+  }
+
+  async function heartbeat() {
+    if (S.running && S.token) {
+      try {
+        const r = await api('screen-status', { token: S.token }, 5000);
+        S.fails = 0;
+        if (!r.ok && r.error === 'rejoin') { S.token = ''; closePc(); connect(); }
+      } catch (e) {
+        S.fails++;
+        if (S.fails === 4) { status('', 'Lost the director phone. Reconnecting…'); closePc(); connect(); }
+      }
+    }
+    setTimeout(heartbeat, 3000);
+  }
+
+  // ---------- full screen + screen wake ----------
+  function goFullscreen() {
+    const el = document.documentElement, v = $('video');
+    try {
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+    } catch (e) {}
+    $('hint').style.display = 'none';
+  }
+  document.addEventListener('click', (e) => { if (!e.target.closest('#setup')) goFullscreen(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F') goFullscreen(); });
+  let cursorTimer = null;
+  document.addEventListener('mousemove', () => {
+    document.body.classList.add('show-cursor');
+    clearTimeout(cursorTimer);
+    cursorTimer = setTimeout(() => document.body.classList.remove('show-cursor'), 2000);
+  });
+
+  async function wake() {
+    try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.running) {
+      wake();
+      if (!S.pc || S.pc.connectionState === 'failed' || S.pc.connectionState === 'closed') connect();
+    }
+  });
+
+  // ---------- start ----------
+  function showSetup(msg) {
+    status(null);
+    $('setup').style.display = 'flex';
+    $('code').value = S.code;
+    $('err').textContent = msg || '';
+  }
+  function start() {
+    $('setup').style.display = 'none';
+    S.running = true;
+    wake();
+    $('hint').style.display = 'block';
+    setTimeout(() => { $('hint').style.display = 'none'; }, 6000);
+    connect();
+  }
+  $('go').onclick = () => {
+    const c = ($('code').value || '').replace(/\D/g, '');
+    if (c.length !== 6) { $('err').textContent = 'Enter the 6-digit code.'; return; }
+    S.code = c; S.token = ''; start();
+  };
+
+  heartbeat();
+  if (/^\d{6}$/.test(S.code)) start(); else showSetup('');
+})();
+</script>
+</body>
+</html>

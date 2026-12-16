@@ -113,6 +113,11 @@ class DirectorEngine(context: Context) {
         val commands = ConcurrentLinkedQueue<JSONObject>()
     }
 
+    private val viewerSeen = ConcurrentHashMap<String, Long>()
+    private val _screenViewers = MutableStateFlow(0)
+    /** How many projector / big-screen pages are showing the program output. */
+    val screenViewers: StateFlow<Int> = _screenViewers.asStateFlow()
+
     private val sessionLock = Any()
     private val sessions = ConcurrentHashMap<Int, Session>()
     private val failedJoins = ConcurrentHashMap<String, MutableList<Long>>()
@@ -174,6 +179,9 @@ class DirectorEngine(context: Context) {
             sessions.clear()
         }
         hub.closeAll()
+        hub.closeAllViewers()
+        viewerSeen.clear()
+        _screenViewers.value = 0
         hub.stopLocalCamera()
         _slots.value = List(SLOT_COUNT) { CameraSlot(it) }
         try { audioManager.unregisterAudioDeviceCallback(deviceCallback) } catch (_: Throwable) {}
@@ -483,6 +491,10 @@ class DirectorEngine(context: Context) {
             "offer" -> offer(body)
             "status" -> status(body)
             "leave" -> leave(body)
+            "screen-join" -> screenJoin(body, ip)
+            "screen-offer" -> screenOffer(body)
+            "screen-status" -> screenStatus(body)
+            "screen-leave" -> screenLeave(body)
             else -> err("unknown")
         }
     }
@@ -530,6 +542,73 @@ class DirectorEngine(context: Context) {
             .put("token", session.token)
             .put("config", cameraConfig())
             .put("configVersion", configVersion.get())
+    }
+
+    // ---------------- Projector / big-screen output ----------------
+
+    private fun screenJoin(b: JSONObject, ip: String): JSONObject {
+        if (isLockedOut(ip)) return err("locked")
+        val code = b.optString("code").trim()
+        val expected = _pairing.value?.code
+        if (expected == null || code != expected) {
+            recordFailedJoin(ip)
+            return err("bad_code")
+        }
+        val old = b.optString("token").take(64)
+        if (old.isNotBlank() && viewerSeen.containsKey(old)) {
+            viewerSeen[old] = SystemClock.elapsedRealtime()
+            return screenInfo(ok().put("token", old))
+        }
+        if (viewerSeen.size >= MAX_SCREEN_VIEWERS) return err("full")
+        val token = UUID.randomUUID().toString()
+        viewerSeen[token] = SystemClock.elapsedRealtime()
+        _screenViewers.value = viewerSeen.size
+        return screenInfo(ok().put("token", token))
+    }
+
+    private fun screenOffer(b: JSONObject): JSONObject {
+        val token = b.optString("token")
+        if (!viewerSeen.containsKey(token)) return err("rejoin")
+        val sdp = b.optString("sdp")
+        if (sdp.isBlank()) return err("no_sdp")
+        viewerSeen[token] = SystemClock.elapsedRealtime()
+        val bitrate = (_settings.value.quality.videoBitrate * 1.3f).toInt().coerceIn(2_000_000, 12_000_000)
+        val answer = hub.handleViewerOffer(token, sdp, program.monitor, bitrate) ?: return err("negotiation_failed")
+        return ok().put("sdp", answer)
+    }
+
+    private fun screenStatus(b: JSONObject): JSONObject {
+        val token = b.optString("token")
+        if (!viewerSeen.containsKey(token)) return err("rejoin")
+        viewerSeen[token] = SystemClock.elapsedRealtime()
+        return screenInfo(ok())
+    }
+
+    private fun screenLeave(b: JSONObject): JSONObject {
+        val token = b.optString("token")
+        if (viewerSeen.remove(token) != null) {
+            hub.closeViewer(token)
+            _screenViewers.value = viewerSeen.size
+        }
+        return ok()
+    }
+
+    private fun screenInfo(o: JSONObject): JSONObject = o
+        .put("live", _live.value == LiveStatus.LIVE || _live.value == LiveStatus.RECONNECTING)
+        .put("portrait", _settings.value.portrait)
+        .put("camera", _slots.value.getOrNull(_programSlot.value)?.label ?: "")
+
+    private fun checkScreenViewers() {
+        val now = SystemClock.elapsedRealtime()
+        var changed = false
+        for ((token, seen) in viewerSeen.entries.toList()) {
+            if (now - seen > SCREEN_TIMEOUT_MS) {
+                viewerSeen.remove(token)
+                hub.closeViewer(token)
+                changed = true
+            }
+        }
+        if (changed) _screenViewers.value = viewerSeen.size
     }
 
     private fun offer(b: JSONObject): JSONObject {
@@ -611,6 +690,7 @@ class DirectorEngine(context: Context) {
     }
 
     private fun healthCheck() {
+        checkScreenViewers()
         val now = SystemClock.elapsedRealtime()
         for ((slot, s) in sessions.entries.toList()) {
             val silentFor = now - s.lastSeen
@@ -654,5 +734,7 @@ class DirectorEngine(context: Context) {
         private const val BASE_PORT = 8443
         private const val HEARTBEAT_LOST_MS = 5_000L
         private const val SESSION_TIMEOUT_MS = 90_000L
+        private const val SCREEN_TIMEOUT_MS = 20_000L
+        private const val MAX_SCREEN_VIEWERS = 4
     }
 }
