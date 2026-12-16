@@ -147,8 +147,6 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
                                 onMute = { engine.setMicMuted(!micMuted) },
                                 onInput = { engine.selectAudioInput(it) },
                                 onAddCamera = { showPairing = true },
-                            screenViewers = screenViewers,
-                            onScreen = { showScreen = true },
                                 screenViewers = screenViewers,
                                 onScreen = { showScreen = true },
                                 onGoLive = { engine.startLive() },
