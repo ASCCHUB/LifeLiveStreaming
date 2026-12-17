@@ -139,6 +139,125 @@ class WebRtcHub(
         for (slot in buses.indices) if (slot != 0) closePeer(slot)
     }
 
+    // ---------------- Projector / screen OUTPUT (program -> browsers) ----------------
+    //
+    // A laptop, TV or tablet that drives a projector opens the /screen page and receives the
+    // PROGRAM picture (exactly what goes to Facebook) over WebRTC. All viewers share one video
+    // source fed from the program monitor; each viewer gets its own track on that source, so
+    // closing one viewer never disturbs the others.
+
+    private val viewerLock = Any()
+    private val viewers = ConcurrentHashMap<String, PeerConnection>()
+    private var programSource: org.webrtc.VideoSource? = null
+    private var programTap: org.webrtc.VideoSink? = null
+    private var programTapBus: FrameBus? = null
+
+    /** Connection state changes of projector viewers (viewer id, state). */
+    @Volatile
+    var onViewerState: ((String, PeerConnection.PeerConnectionState) -> Unit)? = null
+
+    private fun ensureProgramSourceLocked(programBus: FrameBus): org.webrtc.VideoSource {
+        programSource?.let { return it }
+        val source = factory.createVideoSource(false)
+        val observer = source.capturerObserver
+        observer.onCapturerStarted(true)
+        val tap = org.webrtc.VideoSink { frame -> observer.onFrameCaptured(frame) }
+        programBus.add(tap)
+        programSource = source
+        programTap = tap
+        programTapBus = programBus
+        return source
+    }
+
+    /**
+     * Answer a projector page's offer (it only receives) with the program video.
+     * Blocking - call from a worker thread.
+     */
+    fun handleViewerOffer(id: String, offerSdp: String, programBus: FrameBus, maxBitrateBps: Int): String? =
+        synchronized(viewerLock) {
+            closeViewerLocked(id)
+            val source = ensureProgramSourceLocked(programBus)
+            val gathered = CountDownLatch(1)
+            val pcRef = AtomicReference<PeerConnection?>(null)
+            val observer = object : PeerConnection.Observer {
+                override fun onSignalingChange(newState: PeerConnection.SignalingState?) {}
+                override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {}
+                override fun onIceConnectionReceivingChange(receiving: Boolean) {}
+                override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) {
+                    if (newState == PeerConnection.IceGatheringState.COMPLETE) gathered.countDown()
+                }
+                override fun onIceCandidate(candidate: IceCandidate?) {}
+                override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
+                override fun onAddStream(stream: MediaStream?) {}
+                override fun onRemoveStream(stream: MediaStream?) {}
+                override fun onDataChannel(dataChannel: DataChannel?) {}
+                override fun onRenegotiationNeeded() {}
+                override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
+                    val pc = pcRef.get() ?: return
+                    if (newState != null && viewers[id] === pc) onViewerState?.invoke(id, newState)
+                }
+            }
+            val config = PeerConnection.RTCConfiguration(emptyList()).apply {
+                sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+                bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+                rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+                tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED
+                continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
+            }
+            val pc = factory.createPeerConnection(config, observer) ?: return@synchronized null
+            pcRef.set(pc)
+            viewers[id] = pc
+
+            val offer = SessionDescription(SessionDescription.Type.OFFER, offerSdp)
+            if (!awaitSet { pc.setRemoteDescription(it, offer) }) {
+                Log.w(TAG, "viewer setRemoteDescription failed")
+                closeViewerLocked(id)
+                return@synchronized null
+            }
+            // The offer's recvonly video transceiver is reused by addTrack -> answer is sendonly.
+            val track = factory.createVideoTrack("program-" + id.take(8), source)
+            val sender = pc.addTrack(track, listOf("program"))
+            val answer = awaitCreate { pc.createAnswer(it, MediaConstraints()) }
+            if (answer == null || !awaitSet { pc.setLocalDescription(it, answer) }) {
+                Log.w(TAG, "viewer answer failed")
+                closeViewerLocked(id)
+                return@synchronized null
+            }
+            try {
+                val params = sender.parameters
+                for (e in params.encodings) {
+                    e.maxBitrateBps = maxBitrateBps
+                    e.maxFramerate = 30
+                }
+                sender.setParameters(params)
+            } catch (t: Throwable) {
+                Log.w(TAG, "viewer bitrate not set", t)
+            }
+            gathered.await(3, TimeUnit.SECONDS)
+            pc.localDescription?.description
+        }
+
+    fun closeViewer(id: String) {
+        synchronized(viewerLock) { closeViewerLocked(id) }
+    }
+
+    private fun closeViewerLocked(id: String) {
+        val pc = viewers.remove(id) ?: return
+        // Disposing the connection also disposes this viewer's own track (not the shared source).
+        try { pc.dispose() } catch (t: Throwable) { Log.w(TAG, "viewer dispose failed", t) }
+    }
+
+    fun closeAllViewers() {
+        synchronized(viewerLock) {
+            for (id in viewers.keys.toList()) closeViewerLocked(id)
+            try { programTap?.let { programTapBus?.remove(it) } } catch (_: Throwable) {}
+            try { programSource?.dispose() } catch (_: Throwable) {}
+            programTap = null
+            programTapBus = null
+            programSource = null
+        }
+    }
+
     // ---------------- Director phone's own camera (slot 0) ----------------
 
     private var localCapturer: CameraVideoCapturer? = null

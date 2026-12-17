@@ -476,3 +476,50 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+// ---------------------------------------------------------------------------
+// Projector / big-screen OUTPUT
+// ---------------------------------------------------------------------------
+
+/**
+ * QR code for a laptop, TV or tablet that feeds a projector: scanning it opens a page that
+ * shows the live PROGRAM picture full screen (what the Facebook audience sees).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ScreenOutputDialog(
+    pairing: PairingInfo?,
+    viewers: Int,
+    onClose: () -> Unit,
+) {
+    StudioDialog(onClose = onClose, title = "Show the program on a projector / big screen") {
+        val url = pairing?.screenUrl
+        if (url == null) {
+            Text(
+                if (pairing == null) "Starting the pairing server…" else "This phone is not on Wi-Fi.",
+                color = Studio.Muted
+            )
+            return@StudioDialog
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            QrImage(url, Modifier.size(230.dp))
+            Column(Modifier.widthIn(min = 220.dp, max = 380.dp)) {
+                Text(
+                    if (viewers > 0) "$viewers screen(s) showing the program" else "No screen connected yet",
+                    color = if (viewers > 0) Studio.Green else Studio.Muted,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(10.dp))
+                Step("1", "Connect the laptop / TV / tablet that feeds the projector to the same Wi-Fi.")
+                Step("2", "Scan this QR code (or type the address below in its browser).")
+                Step("3", "If the browser warns “not private”, choose Advanced › Proceed (it is this phone).")
+                Step("4", "Click the picture once for full screen. It shows exactly what goes live.")
+                Spacer(Modifier.height(8.dp))
+                UrduText("۱۔ پروجیکٹر والا لیپ ٹاپ یا ٹی وی اسی وائی فائی پر رکھیں\n۲۔ یہ QR کوڈ اسکین کریں یا نیچے والا پتہ براؤزر میں لکھیں\n۳۔ وارننگ آئے تو Advanced پھر Proceed دبائیں\n۴۔ تصویر پر ایک بار کلک کریں، فل اسکرین ہو جائے گی")
+                Spacer(Modifier.height(8.dp))
+                Text("Address: $url", color = Studio.Muted, fontSize = 12.sp, fontFamily = Studio.Mono)
+                Text("Code: ${pairing.code}", color = Studio.Muted, fontSize = 12.sp, fontFamily = Studio.Mono)
+            }
+        }
+    }
+}

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -82,9 +83,11 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
     val netQuality by engine.netQuality.collectAsState()
     val inputs by engine.audioInputs.collectAsState()
     val selectedInput by engine.selectedInput.collectAsState()
+    val screenViewers by engine.screenViewers.collectAsState()
 
     var showPairing by remember { mutableStateOf(false) }
     var pairingForScreen by remember { mutableStateOf(false) }
+    var showScreen by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
     var confirmExit by remember { mutableStateOf(false) }
@@ -146,6 +149,8 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
                                 onMute = { engine.setMicMuted(!micMuted) },
                                 onInput = { engine.selectAudioInput(it) },
                                 onAddCamera = { pairingForScreen = false; showPairing = true },
+                                screenViewers = screenViewers,
+                                onScreen = { showScreen = true },
                                 onGoLive = { engine.startLive() },
                                 onStop = { confirmStop = true },
                             )
@@ -201,6 +206,8 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
                             onMute = { engine.setMicMuted(!micMuted) },
                             onInput = { engine.selectAudioInput(it) },
                             onAddCamera = { pairingForScreen = false; showPairing = true },
+                            screenViewers = screenViewers,
+                            onScreen = { showScreen = true },
                             onGoLive = { engine.startLive() },
                             onStop = { confirmStop = true },
                         )
@@ -211,6 +218,9 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 
+    if (showScreen) {
+        ScreenOutputDialog(pairing = pairing, viewers = screenViewers, onClose = { showScreen = false })
+    }
     if (showPairing) {
         PairingDialog(pairing = pairing, slots = slots, forScreen = pairingForScreen, onNewCode = { engine.newPairingCode() }, onClose = { showPairing = false })
     }
@@ -513,6 +523,8 @@ private fun ControlBar(
     onMute: () -> Unit,
     onInput: (Int?) -> Unit,
     onAddCamera: () -> Unit,
+    screenViewers: Int,
+    onScreen: () -> Unit,
     onGoLive: () -> Unit,
     onStop: () -> Unit,
 ) {
@@ -574,6 +586,15 @@ private fun ControlBar(
             Icon(Icons.Filled.Add, null, tint = Studio.Text)
             Spacer(Modifier.width(4.dp))
             Text("CAMERA", color = Studio.Text, fontWeight = FontWeight.Bold)
+        }
+        TextButton(onClick = onScreen) {
+            Icon(Icons.Filled.Cast, null, tint = if (screenViewers > 0) Studio.Green else Studio.Text)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                if (screenViewers > 0) "SCREEN $screenViewers" else "SCREEN",
+                color = if (screenViewers > 0) Studio.Green else Studio.Text,
+                fontWeight = FontWeight.Bold
+            )
         }
         if (live == LiveStatus.OFFLINE) {
             Button(

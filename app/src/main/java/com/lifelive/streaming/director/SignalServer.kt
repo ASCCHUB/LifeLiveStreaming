@@ -31,12 +31,19 @@ class SignalServer(
         context.assets.open("web/camera.html").use { it.readBytes() }
     }
 
+    private val screenPage: ByteArray by lazy {
+        context.assets.open("web/screen.html").use { it.readBytes() }
+    }
+
     override fun serve(session: IHTTPSession): Response {
         return try {
             val uri = session.uri ?: "/"
             when {
                 session.method == Method.GET && (uri == "/" || uri == "/index.html" || uri == "/camera") -> {
                     noCache(newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page.inputStream(), page.size.toLong()))
+                }
+                session.method == Method.GET && (uri == "/screen" || uri == "/screen/" || uri == "/projector") -> {
+                    noCache(newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", screenPage.inputStream(), screenPage.size.toLong()))
                 }
                 session.method == Method.GET && uri == "/ping" -> {
                     noCache(newFixedLengthResponse(Response.Status.OK, "text/plain", "ok"))

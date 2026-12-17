@@ -78,6 +78,16 @@ An Android phone can share its screen too: open Life Live Streaming › **Camera
 phone's screen**, scan the SCREEN tile's QR code and tap **Start now**. iPhones can't share their screen
 this way, and an HDMI capture card is not supported yet.
 
+## Show the program on a projector / big screen (output)
+
+The other direction: press **SCREEN** in the director's control bar and scan the QR code with the laptop,
+TV or tablet connected to the projector (or type the address in its browser). After the certificate
+warning, the page shows the live **PROGRAM** picture full screen — exactly what goes to Facebook — and
+follows every camera switch. Click once for full screen. Up to 4 screens at a time; no sound is sent
+(the room already hears the speakers).
+
+پروجیکٹر پر لائیو تصویر دکھانے کے لیے ڈائریکٹر پر **SCREEN** دبائیں اور پروجیکٹر والے لیپ ٹاپ/ٹی وی سے QR اسکین کریں۔
+
 ## Project layout
 
 | Path | What |

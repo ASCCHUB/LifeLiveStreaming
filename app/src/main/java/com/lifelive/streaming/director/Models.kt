@@ -137,6 +137,8 @@ data class PairingInfo(
     val fingerprint: String = "",
 ) {
     val url: String? get() = ip?.let { "https://$it:$port/?c=$code" }
+    /** Page that SHOWS the program output (for a projector / TV / big screen). */
+    val screenUrl: String? get() = ip?.let { "https://$it:$port/screen?c=$code" }
     val hostPort: String? get() = ip?.let { "$it:$port" }
 }
 
