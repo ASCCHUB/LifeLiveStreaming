@@ -75,6 +75,8 @@ fun CameraModeScreen(onExit: () -> Unit) {
     val discovery = remember { DirectorDiscovery(context) }
     val found by discovery.found.collectAsState()
     var url by rememberSaveable { mutableStateOf<String?>(null) }
+    var screenUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var scanForScreen by rememberSaveable { mutableStateOf(false) }
     var manualHost by rememberSaveable { mutableStateOf("") }
     var manualCode by rememberSaveable { mutableStateOf("") }
     var pickFor by remember { mutableStateOf<FoundDirector?>(null) }
@@ -89,10 +91,17 @@ fun CameraModeScreen(onExit: () -> Unit) {
         val text = result.contents ?: return@rememberLauncherForActivityResult
         val uri = Uri.parse(text)
         if (uri.scheme == "https" && uri.getQueryParameter("c") != null) {
-            url = text
+            // The director's SCREEN code (s=1), or the Share screen button, shares this phone's screen.
+            if (scanForScreen || uri.getQueryParameter("s") == "1") screenUrl = text else url = text
         } else {
             error = "That QR code is not from a Life Live Streaming director."
         }
+    }
+
+    val sharing = screenUrl
+    if (sharing != null) {
+        ScreenShareScreen(sharing, onClose = { screenUrl = null })
+        return
     }
 
     val current = url
@@ -125,6 +134,7 @@ fun CameraModeScreen(onExit: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Button(
                     onClick = {
+                        scanForScreen = false
                         scanner.launch(
                             ScanOptions()
                                 .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -141,6 +151,21 @@ fun CameraModeScreen(onExit: () -> Unit) {
                     Text("SCAN DIRECTOR QR CODE", fontWeight = FontWeight.ExtraBold)
                 }
                 UrduText("ڈائریکٹر فون پر Add camera کھولیں اور QR کوڈ اسکین کریں")
+                OutlinedButton(
+                    onClick = {
+                        scanForScreen = true
+                        scanner.launch(
+                            ScanOptions()
+                                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                .setPrompt("Scan the QR code from the director's SCREEN tile")
+                                .setBeepEnabled(false)
+                                .setOrientationLocked(false)
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) { Text("SHARE THIS PHONE'S SCREEN", fontWeight = FontWeight.Bold) }
+                Text("For slides or photos on this phone: tap SCREEN on the director, then scan its code.",
+                    color = Studio.Muted, fontSize = 12.sp)
                 error?.let { Text(it, color = Studio.Red, fontSize = 13.sp) }
 
                 Text("DIRECTORS ON THIS WI-FI", color = Studio.Muted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)

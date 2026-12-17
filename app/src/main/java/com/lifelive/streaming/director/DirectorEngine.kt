@@ -161,6 +161,7 @@ class DirectorEngine(context: Context) {
                 delay(1000)
                 tick++
                 healthCheck()
+                checkLocalCamera()
                 updateOutputStats()
                 if (tick % 10 == 0) checkIpChanged()
             }
@@ -179,6 +180,7 @@ class DirectorEngine(context: Context) {
             sessions.clear()
         }
         hub.closeAll()
+        wantLocalCamera = false
         hub.closeAllViewers()
         viewerSeen.clear()
         _screenViewers.value = 0
@@ -256,7 +258,9 @@ class DirectorEngine(context: Context) {
     // Director phone camera (slot 0)
     // =====================================================================
 
-    fun setLocalCamera(enabled: Boolean) {
+    fun setLocalCamera(enabled: Boolean, quiet: Boolean = false) {
+        wantLocalCamera = enabled
+        if (enabled) localCamRestartAt = SystemClock.elapsedRealtime()
         scope.launch(Dispatchers.IO) {
             if (enabled) {
                 val s = _settings.value
@@ -267,7 +271,7 @@ class DirectorEngine(context: Context) {
                             facing = if (_localFront.value) "front" else "back", fps = s.fps,
                             width = s.quality.width, height = s.quality.height)
                     }
-                } else {
+                } else if (!quiet) {
                     _events.tryEmit("This phone's camera could not be opened.")
                 }
             } else {
@@ -275,6 +279,21 @@ class DirectorEngine(context: Context) {
                 updateSlot(0) { CameraSlot(0) }
             }
         }
+    }
+
+    @Volatile private var localCamRestartAt = 0L
+    @Volatile private var wantLocalCamera = false
+
+    /**
+     * Android closes the camera when the screen locks or another app takes it, and it never
+     * comes back by itself. If CAM D has been on but sent no picture for 3 s, reopen it.
+     */
+    private fun checkLocalCamera() {
+        if (!wantLocalCamera || buses[0].hasSignal(3000)) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - localCamRestartAt < 5000) return
+        Log.w(TAG, "director camera stopped sending, reopening it")
+        setLocalCamera(true, quiet = true)
     }
 
     fun flipLocalCamera() {

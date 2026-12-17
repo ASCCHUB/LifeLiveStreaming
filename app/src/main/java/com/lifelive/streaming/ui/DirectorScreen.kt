@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.lifelive.streaming.director.CameraSlot
 import com.lifelive.streaming.director.DirectorEngine
 import com.lifelive.streaming.director.LiveStatus
+import com.lifelive.streaming.director.SCREEN_SLOT
 import com.lifelive.streaming.director.SLOT_ORDER
 import com.lifelive.streaming.director.SlotStatus
 import org.webrtc.EglBase
@@ -85,6 +86,7 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
     val screenViewers by engine.screenViewers.collectAsState()
 
     var showPairing by remember { mutableStateOf(false) }
+    var pairingForScreen by remember { mutableStateOf(false) }
     var showScreen by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
@@ -111,7 +113,7 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
         when {
             slot.isOnline || slot.status == SlotStatus.RECONNECTING -> onCut(slot.id)
             slot.id == 0 -> engine.setLocalCamera(true)
-            else -> showPairing = true
+            else -> { pairingForScreen = slot.id == SCREEN_SLOT; showPairing = true }
         }
     }
 
@@ -146,7 +148,7 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
                                 inputs = inputs.map { it.id to it.label }, selectedInput = selectedInput,
                                 onMute = { engine.setMicMuted(!micMuted) },
                                 onInput = { engine.selectAudioInput(it) },
-                                onAddCamera = { showPairing = true },
+                                onAddCamera = { pairingForScreen = false; showPairing = true },
                                 screenViewers = screenViewers,
                                 onScreen = { showScreen = true },
                                 onGoLive = { engine.startLive() },
@@ -203,7 +205,7 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
                             inputs = inputs.map { it.id to it.label }, selectedInput = selectedInput,
                             onMute = { engine.setMicMuted(!micMuted) },
                             onInput = { engine.selectAudioInput(it) },
-                            onAddCamera = { showPairing = true },
+                            onAddCamera = { pairingForScreen = false; showPairing = true },
                             screenViewers = screenViewers,
                             onScreen = { showScreen = true },
                             onGoLive = { engine.startLive() },
@@ -220,7 +222,7 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
         ScreenOutputDialog(pairing = pairing, viewers = screenViewers, onClose = { showScreen = false })
     }
     if (showPairing) {
-        PairingDialog(pairing = pairing, slots = slots, onNewCode = { engine.newPairingCode() }, onClose = { showPairing = false })
+        PairingDialog(pairing = pairing, slots = slots, forScreen = pairingForScreen, onNewCode = { engine.newPairingCode() }, onClose = { showPairing = false })
     }
     if (showSettings) {
         SettingsDialog(
@@ -389,7 +391,7 @@ private fun CameraTile(
             ) {
                 Icon(if (slot.isLocal) Icons.Filled.Videocam else Icons.Filled.Add, null, tint = Studio.Muted)
                 Text(
-                    if (slot.isLocal) "Use this phone's camera" else "Add camera",
+                    if (slot.isLocal) "Use this phone's camera" else if (slot.id == SCREEN_SLOT) "Add screen (laptop or phone)" else "Add camera",
                     color = Studio.Muted, fontSize = 11.sp, textAlign = TextAlign.Center
                 )
             }

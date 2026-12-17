@@ -117,15 +117,16 @@ fun UrduText(text: String, modifier: Modifier = Modifier) {
 fun PairingDialog(
     pairing: PairingInfo?,
     slots: List<CameraSlot>,
+    forScreen: Boolean = false,
     onNewCode: () -> Unit,
     onClose: () -> Unit,
 ) {
-    StudioDialog(onClose = onClose, title = "Add a camera phone") {
+    StudioDialog(onClose = onClose, title = if (forScreen) "Add a screen (projector)" else "Add a camera phone") {
         if (pairing == null) {
             Text("Starting the pairing server…", color = Studio.Muted)
             return@StudioDialog
         }
-        val url = pairing.url
+        val url = pairing.url?.let { if (forScreen) "$it&s=1" else it }
         if (url == null) {
             Text("This phone is not on Wi-Fi.", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
@@ -142,6 +143,15 @@ fun PairingDialog(
                     fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Studio.Mono, letterSpacing = 4.sp
                 )
                 Spacer(Modifier.height(10.dp))
+                if (forScreen) {
+                    Step("1", "Put the laptop or phone on the same Wi-Fi.")
+                    Step("2", "Laptop: scan this code with a phone and open the link on the laptop, or type the address below in Chrome or Edge. Pick Share screen, then the screen or window.")
+                    Step("3", "Android phone: open Life Live Streaming › Camera mode › Share this phone's screen and scan this code, then tap Start now.")
+                    Step("4", "If the browser warns “not private”, choose Advanced › Continue (it is this phone).")
+                    Spacer(Modifier.height(8.dp))
+                    UrduText("لیپ ٹاپ: یہ پتہ Chrome میں کھولیں اور Share screen منتخب کریں\nاینڈرائیڈ فون: Camera mode میں Share this phone's screen دبائیں اور یہ کوڈ اسکین کریں")
+                    Text("iPhones can't share their screen this way.", color = Studio.Muted, fontSize = 12.sp)
+                } else {
                 Step("1", "Put the camera phone on the same Wi-Fi.")
                 Step("2", "iPhone: open the Camera app and scan the QR code. Android: scan it, or open Life Live Streaming › Camera mode.")
                 Step("3", "If Safari/Chrome warns “not private”, tap Show Details › visit this website (it is this phone).")
@@ -149,6 +159,7 @@ fun PairingDialog(
                 Step("5", "Projector or slides: on the computer that feeds the projector, open the address below in Chrome or Edge, choose Share screen, then pick the screen or window to show.")
                 Spacer(Modifier.height(8.dp))
                 UrduText("۱۔ کیمرہ فون کو اسی وائی فائی سے جوڑیں\n۲۔ QR کوڈ اسکین کریں\n۳۔ وارننگ آئے تو Show Details پھر visit this website دبائیں\n۴۔ کیمرہ کی اجازت دیں اور Start camera دبائیں")
+                }
                 Spacer(Modifier.height(8.dp))
                 Text("Address: $url", color = Studio.Muted, fontSize = 12.sp, fontFamily = Studio.Mono)
                 if (pairing.fingerprint.isNotBlank()) {
