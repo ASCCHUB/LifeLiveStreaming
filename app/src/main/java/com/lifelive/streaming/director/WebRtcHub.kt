@@ -152,6 +152,40 @@ class WebRtcHub(
     private var programTap: org.webrtc.VideoSink? = null
     private var programTapBus: FrameBus? = null
 
+    /**
+     * The live stream's picture size (width to height) when the stream crops cameras to fill
+     * the frame, or null when it fits the whole camera picture in. The projector then gets the
+     * same landscape shape as Facebook instead of each camera's own (often upright) picture.
+     */
+    @Volatile
+    var programShape: (() -> Pair<Int, Int>?)? = null
+
+    /** Crop and scale a camera frame on the GPU to [programShape], like the stream does. */
+    private fun shapeForProjector(frame: org.webrtc.VideoFrame): org.webrtc.VideoFrame {
+        val (tw, th) = programShape?.invoke() ?: return frame
+        if (tw <= 0 || th <= 0) return frame
+        val buf = frame.buffer
+        val bw = buf.width
+        val bh = buf.height
+        val sideways = frame.rotation % 180 != 0
+        val rw = if (sideways) bh else bw
+        val rh = if (sideways) bw else bh
+        val target = tw.toFloat() / th
+        // Crop (in the picture as seen) to the stream's shape, centred.
+        val cw: Float
+        val ch: Float
+        if (rw.toFloat() / rh > target) { ch = rh.toFloat(); cw = rh * target } else { cw = rw.toFloat(); ch = rw / target }
+        val scale = minOf(1f, tw / cw)
+        fun even(v: Float) = (v.toInt() / 2 * 2).coerceAtLeast(2)
+        val cropW = even(if (sideways) ch else cw).coerceAtMost(bw)
+        val cropH = even(if (sideways) cw else ch).coerceAtMost(bh)
+        val outW = even((if (sideways) ch else cw) * scale)
+        val outH = even((if (sideways) cw else ch) * scale)
+        if (cropW == bw && cropH == bh && outW == bw && outH == bh) return frame
+        val cropped = buf.cropAndScale((bw - cropW) / 2, (bh - cropH) / 2, cropW, cropH, outW, outH)
+        return org.webrtc.VideoFrame(cropped, frame.rotation, frame.timestampNs)
+    }
+
     /** Connection state changes of projector viewers (viewer id, state). */
     @Volatile
     var onViewerState: ((String, PeerConnection.PeerConnectionState) -> Unit)? = null
@@ -161,7 +195,11 @@ class WebRtcHub(
         val source = factory.createVideoSource(false)
         val observer = source.capturerObserver
         observer.onCapturerStarted(true)
-        val tap = org.webrtc.VideoSink { frame -> observer.onFrameCaptured(frame) }
+        val tap = org.webrtc.VideoSink { frame ->
+            val shaped = shapeForProjector(frame)
+            observer.onFrameCaptured(shaped)
+            if (shaped !== frame) shaped.release()
+        }
         programBus.add(tap)
         programSource = source
         programTap = tap

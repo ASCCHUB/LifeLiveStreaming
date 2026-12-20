@@ -72,7 +72,8 @@ The director can switch to the projector picture (slides, a video, a laptop scre
 On the computer that feeds the projector, open the camera address from the **Connect cameras** screen in
 Chrome or Edge, accept the certificate warning, pick **Share screen** and press Start. The browser asks
 which screen or window to share; it then shows up as **SCREEN** (button **S**) on the director.
-Tap the **SCREEN** tile on the director for its own QR code.
+The SCREEN tile appears on the director once a screen is shared, so the control room normally shows
+only the cameras.
 
 An Android phone can share its screen too: open Life Live Streaming › **Camera mode** › **Share this
 phone's screen**, scan the SCREEN tile's QR code and tap **Start now**. iPhones can't share their screen
@@ -82,8 +83,8 @@ this way, and an HDMI capture card is not supported yet.
 
 The other direction: press **SCREEN** in the director's control bar and scan the QR code with the laptop,
 TV or tablet connected to the projector (or type the address in its browser). After the certificate
-warning, the page shows the live **PROGRAM** picture full screen — exactly what goes to Facebook — and
-follows every camera switch. Click once for full screen. Up to 4 screens at a time; no sound is sent
+warning, the page shows the live **PROGRAM** picture full screen — in the same landscape shape as
+Facebook, with each camera cropped the same way — and follows every camera switch. Click once for full screen. Up to 4 screens at a time; no sound is sent
 (the room already hears the speakers).
 
 پروجیکٹر پر لائیو تصویر دکھانے کے لیے ڈائریکٹر پر **SCREEN** دبائیں اور پروجیکٹر والے لیپ ٹاپ/ٹی وی سے QR اسکین کریں۔

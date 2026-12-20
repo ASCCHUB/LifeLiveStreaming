@@ -140,6 +140,10 @@ class DirectorEngine(context: Context) {
 
     init {
         program.fill = _settings.value.fill
+        hub.programShape = {
+            val s = _settings.value
+            if (s.fill) s.outputWidth to s.outputHeight else null
+        }
         program.transitionMs = _settings.value.transition.durationMs
         program.select(buses[_programSlot.value])
     }
