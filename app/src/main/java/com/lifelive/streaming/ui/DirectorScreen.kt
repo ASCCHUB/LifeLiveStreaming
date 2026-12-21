@@ -163,7 +163,7 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            for (slot in SLOT_ORDER.map { slots[it] }) {
+                            for (slot in visibleSlots(slots).map { slots[it] }) {
                                 CameraTile(
                                     slot = slot, engine = engine, egl = egl, programSlot = programSlot, live = live,
                                     onTap = { onTileTap(slot) }, onMenu = { menuSlot = slot.id },
@@ -187,7 +187,7 @@ fun DirectorScreen(engine: DirectorEngine, onExit: () -> Unit) {
                                 .aspectRatio(if (settings.portrait) 3f / 4f else 16f / 9f),
                             onFullscreen = { fullscreen = -1 },
                         )
-                        val order = SLOT_ORDER.map { slots[it] }
+                        val order = visibleSlots(slots).map { slots[it] }
                         for (row in order.chunked(2)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (slot in row) {
@@ -471,7 +471,7 @@ private fun SwitcherBar(
             "CUT", color = Studio.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
-        for (id in SLOT_ORDER) {
+        for (id in visibleSlots(slots)) {
             val slot = slots[id]
             val isProgram = id == programSlot
             val available = slot.status != SlotStatus.EMPTY
@@ -629,3 +629,10 @@ private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier =
 
 /** Camera tiles redraw at this rate; the PROGRAM monitor and full screen stay at full rate. */
 private const val TILE_PREVIEW_FPS = 15f
+
+/**
+ * The inputs shown as tiles and CUT buttons. The SCREEN input stays hidden until a laptop or
+ * phone is actually sharing its screen, so the control room only shows the cameras.
+ */
+private fun visibleSlots(slots: List<CameraSlot>): List<Int> =
+    SLOT_ORDER.filter { it != SCREEN_SLOT || slots[it].status != SlotStatus.EMPTY }
